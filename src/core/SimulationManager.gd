@@ -93,16 +93,23 @@ var _enemies_layer: Node2D = null
 var _proj_layer: Node2D = null
 var _atlas_tex: Texture2D = null
 var _atlas_regions: Dictionary = {}
+var _audio_mgr: Node = null
 
 
 func _ready() -> void:
 	if not headless_mode:
+		_audio_mgr = get_node_or_null("/root/AudioManager")
 		_init_visual_layers()
 	_init_pools()
 	if not headless_mode:
 		throttler = VisualThrottler.new()
 		throttler.name = "VisualThrottler"
 		add_child(throttler)
+
+
+func _play_sfx(sfx_id: String, jitter: float = 0.0) -> void:
+	if _audio_mgr != null:
+		_audio_mgr.play_sfx(sfx_id, jitter)
 
 
 func _init_visual_layers() -> void:
@@ -140,12 +147,22 @@ func _make_atlas_region(col: int, row: int, w_tiles: int = 1, h_tiles: int = 1) 
 func _slice_atlas_regions() -> void:
 	if _atlas_tex == null:
 		return
-	_atlas_regions["turret_base"] = _make_atlas_region(0, 3)
+	_atlas_regions["turret_base_lv1"] = _make_atlas_region(0, 3)
+	_atlas_regions["turret_base_lv2"] = _make_atlas_region(0, 7)
+	_atlas_regions["turret_base_lv3"] = _make_atlas_region(1, 7)
+	_atlas_regions["turret_base_lv4"] = _make_atlas_region(2, 7)
+	_atlas_regions["turret_base_lv5"] = _make_atlas_region(3, 7)
+	_atlas_regions["turret_base_lv5b"] = _make_atlas_region(4, 7)
 	_atlas_regions["tower_%d" % TowerData.ClassId.VULCAN] = _make_atlas_region(1, 3)
 	_atlas_regions["tower_%d" % TowerData.ClassId.RAILGUN] = _make_atlas_region(2, 3)
 	_atlas_regions["tower_%d" % TowerData.ClassId.MORTAR] = _make_atlas_region(3, 3)
 	_atlas_regions["tower_%d" % TowerData.ClassId.FROST] = _make_atlas_region(4, 3)
 	_atlas_regions["tower_%d" % TowerData.ClassId.TESLA] = _make_atlas_region(5, 3)
+	_atlas_regions["tower_%d_lv5" % TowerData.ClassId.VULCAN] = _make_atlas_region(1, 8)
+	_atlas_regions["tower_%d_lv5" % TowerData.ClassId.RAILGUN] = _make_atlas_region(2, 8)
+	_atlas_regions["tower_%d_lv5" % TowerData.ClassId.MORTAR] = _make_atlas_region(3, 8)
+	_atlas_regions["tower_%d_lv5" % TowerData.ClassId.FROST] = _make_atlas_region(4, 8)
+	_atlas_regions["tower_%d_lv5" % TowerData.ClassId.TESLA] = _make_atlas_region(5, 8)
 
 	_atlas_regions["enemy_%d" % EnemyData.Archetype.DRONE] = _make_atlas_region(0, 4)
 	_atlas_regions["enemy_%d" % EnemyData.Archetype.SWARM] = _make_atlas_region(1, 4)
@@ -319,6 +336,7 @@ func _start_next_wave() -> void:
 	inter_wave_timer = 0.0
 	spawn_queue = _build_wave_composition(current_wave)
 	spawn_timer = 0.0
+	_play_sfx("wave_start")
 	emit_signal("state_changed")
 
 
@@ -506,6 +524,7 @@ func _fire_tower(t: Tower, target: Enemy) -> void:
 		TowerData.ClassId.VULCAN:
 			var armor_pen: float = 0.30 if t.level >= 5 else 0.0
 			_spawn_bullet(t, target, dmg, armor_pen)
+			_play_sfx("vulcan_fire", 0.05)
 			if t.level >= 5 and t.is_sidegrade_5b:
 				# Vulcan Flak sidegrade hits up to 2 nearby targets for 50% damage
 				var extra: int = 0
@@ -541,8 +560,10 @@ func _fire_tower(t: Tower, target: Enemy) -> void:
 						if hits >= max_hits:
 							break
 			_add_beam_vfx(t.position, end_pt, Color(0.35, 0.72, 1.0), 0.14)
+			_play_sfx("railgun_fire")
 
 		TowerData.ClassId.MORTAR:
+			_play_sfx("mortar_fire")
 			var aoe_tiles: float = 1.8 if t.level >= 4 else 1.4
 			var p: Projectile = _proj_pool.acquire()
 			p.active = true
@@ -582,6 +603,7 @@ func _fire_tower(t: Tower, target: Enemy) -> void:
 					if t.level >= 5 and t.is_sidegrade_5b:
 						e.apply_status(StatusEffect.Type.PERMAFROST, 999.0, 0.20, t.id)
 			_add_flash_vfx(t.position, t.get_range_px(), Color(0.75, 0.92, 1.0, 0.35), 0.18)
+			_play_sfx("frost_pulse")
 
 		TowerData.ClassId.TESLA:
 			var def: Dictionary = TowerData.get_def(TowerData.ClassId.TESLA)
@@ -618,6 +640,7 @@ func _fire_tower(t: Tower, target: Enemy) -> void:
 					ce.apply_status(StatusEffect.Type.SHIELD_DISABLE, 5.0, 1.0, t.id)
 				_add_beam_vfx(prev_pt, ce.position, Color(0.55, 0.88, 1.0), 0.12)
 				prev_pt = ce.position
+			_play_sfx("tesla_zap")
 
 
 func _spawn_bullet(t: Tower, target: Enemy, dmg: float, armor_pen: float) -> void:
@@ -688,6 +711,7 @@ func _detonate_mortar(p: Projectile) -> void:
 			"tower_id": p.source_tower_id,
 		})
 	_add_flash_vfx(p.target_pos, p.aoe_radius_px, Color(1.0, 0.55, 0.18, 0.75), 0.16)
+	_play_sfx("mortar_boom")
 
 
 func _apply_hit_from_proj(p: Projectile, e: Enemy, dmg: float) -> void:
@@ -749,6 +773,7 @@ func _on_enemy_reached_base(e: Enemy) -> void:
 	var hp_loss: int = 5 if e.archetype == EnemyData.Archetype.CORE_00_BOSS else 1
 	base_hp = maxi(0, base_hp - hp_loss)
 	telemetry.record_breach(e.display_name, current_wave, e.hp)
+	_play_sfx("base_hit")
 	emit_signal("state_changed")
 	if base_hp <= 0:
 		_finish_match(false)
@@ -793,7 +818,6 @@ func build_tower(cell: Vector2i, class_id: int) -> Tower:
 	if not headless_mode and _towers_layer != null:
 		var base_sp := Sprite2D.new()
 		base_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		base_sp.texture = _atlas_regions.get("turret_base")
 		base_sp.scale = Vector2(0.5, 0.5)
 		base_sp.position = t.position
 		_towers_layer.add_child(base_sp)
@@ -801,11 +825,11 @@ func build_tower(cell: Vector2i, class_id: int) -> Tower:
 
 		var top_sp := Sprite2D.new()
 		top_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		top_sp.texture = _atlas_regions.get("tower_%d" % class_id)
 		top_sp.scale = Vector2(0.5, 0.5)
 		top_sp.position = t.position
 		_towers_layer.add_child(top_sp)
 		t.top_sprite = top_sp
+		t.sync_visuals(_atlas_regions)
 	towers.append(t)
 	tower_by_cell[cell] = t
 	_tower_by_id[t.id] = t
@@ -813,6 +837,7 @@ func build_tower(cell: Vector2i, class_id: int) -> Tower:
 	telemetry.register_tower(t.id, t.class_name_str, cost)
 	selected_tower = t
 	selected_cell = cell
+	_play_sfx("ui_build")
 	emit_signal("state_changed")
 	emit_signal("tower_selected", t)
 	return t
@@ -829,7 +854,10 @@ func upgrade_tower(t: Tower, use_5b: bool = false) -> bool:
 	t.total_invested += cost
 	if t.level == 5 and use_5b:
 		t.is_sidegrade_5b = true
+	if not headless_mode:
+		t.sync_visuals(_atlas_regions)
 	telemetry.record_upgrade(t.id, t.level, cost)
+	_play_sfx("ui_upgrade")
 	emit_signal("state_changed")
 	emit_signal("tower_selected", t)
 	return true
@@ -946,8 +974,6 @@ func _draw() -> void:
 				var end_pt: Vector2 = p + Vector2.from_angle(ang - 0.15) * 6.8
 				draw_line(p + Vector2.from_angle(ang) * 2.8, mid_pt, Color("#b46cff"), 1.0)
 				draw_line(mid_pt, end_pt, Color("#d8b4ff"), 1.0)
-		for lv in range(t.level):
-			draw_rect(Rect2(p + Vector2(-4.5 + lv * 2.0, 5.0), Vector2(1.5, 1.5)), Color(1.0, 0.82, 0.25), true)
 		if t.emp_timer > 0.0:
 			draw_circle(p, 6.5, Color(0.95, 0.2, 0.35, 0.5))
 

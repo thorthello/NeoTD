@@ -34,6 +34,7 @@ var _pause_btn: Button = null
 var _speed_btn: Button = null
 var _next_wave_btn: Button = null
 var _gadget_btn: Button = null
+var _mute_btn: Button = null
 var _dock_panel: PanelContainer = null
 var _dock_title: Label = null
 var _dock_buttons_box: HBoxContainer = null
@@ -246,54 +247,67 @@ func _build_ui() -> void:
 	_coin_label.add_theme_color_override("font_color", Color("#ffd86b"))
 	top_panel.add_child(_coin_label)
 
-	# Slot 4: Next Wave Button (x=284..372)
+	# Slot 4: Next Wave Button (x=284..364)
 	_next_wave_btn = Button.new()
 	_next_wave_btn.position = Vector2(284, 3)
-	_next_wave_btn.size = Vector2(88, 20)
+	_next_wave_btn.size = Vector2(80, 20)
 	_next_wave_btn.text = "NEXT +0C"
 	_next_wave_btn.add_theme_font_size_override("font_size", 7)
 	_style_mecha_button(_next_wave_btn, Color("#38d973"))
 	_next_wave_btn.pressed.connect(_on_next_wave_pressed)
 	top_panel.add_child(_next_wave_btn)
 
-	# Slot 5: Pause Button (x=375..397)
+	# Slot 5: Pause Button (x=366..386)
 	_pause_btn = Button.new()
-	_pause_btn.position = Vector2(375, 3)
-	_pause_btn.size = Vector2(22, 20)
+	_pause_btn.position = Vector2(366, 3)
+	_pause_btn.size = Vector2(20, 20)
 	_pause_btn.text = "||"
 	_pause_btn.add_theme_font_size_override("font_size", 8)
 	_style_mecha_button(_pause_btn, Color("#4a5a6e"))
 	_pause_btn.pressed.connect(_on_pause_pressed)
 	top_panel.add_child(_pause_btn)
 
-	# Slot 6: Speed Button (x=400..424)
+	# Slot 6: Speed Button (x=388..410)
 	_speed_btn = Button.new()
-	_speed_btn.position = Vector2(400, 3)
-	_speed_btn.size = Vector2(24, 20)
+	_speed_btn.position = Vector2(388, 3)
+	_speed_btn.size = Vector2(22, 20)
 	_speed_btn.text = "1x"
 	_speed_btn.add_theme_font_size_override("font_size", 8)
 	_style_mecha_button(_speed_btn, Color("#4a5a6e"))
 	_speed_btn.pressed.connect(_on_speed_pressed)
 	top_panel.add_child(_speed_btn)
 
-	# Slot 7: Gadget Button (x=427..447)
+	# Slot 7: Gadget Button (x=412..430)
 	_gadget_btn = Button.new()
-	_gadget_btn.position = Vector2(427, 3)
-	_gadget_btn.size = Vector2(20, 20)
+	_gadget_btn.position = Vector2(412, 3)
+	_gadget_btn.size = Vector2(18, 20)
 	_gadget_btn.text = "G"
 	_gadget_btn.add_theme_font_size_override("font_size", 7)
 	_style_mecha_button(_gadget_btn, Color("#4aa8ff"))
 	_gadget_btn.pressed.connect(_on_gadget_pressed)
 	top_panel.add_child(_gadget_btn)
 
-	# Slot 8: Abort / Exit Button (x=450..476)
+	# Slot 8: Quick Mute Button (x=432..454)
+	_mute_btn = Button.new()
+	_mute_btn.position = Vector2(432, 3)
+	_mute_btn.size = Vector2(22, 20)
+	_mute_btn.text = "MUT" if AudioManager.is_all_muted() else "SND"
+	_mute_btn.add_theme_font_size_override("font_size", 6)
+	_style_mecha_button(_mute_btn, Color("#e09f24"))
+	_mute_btn.pressed.connect(_on_mute_pressed)
+	top_panel.add_child(_mute_btn)
+
+	# Slot 9: Abort / Exit Button (x=456..478)
 	_exit_btn = Button.new()
-	_exit_btn.position = Vector2(450, 3)
-	_exit_btn.size = Vector2(26, 20)
+	_exit_btn.position = Vector2(456, 3)
+	_exit_btn.size = Vector2(22, 20)
 	_exit_btn.text = "ESC"
-	_exit_btn.add_theme_font_size_override("font_size", 7)
+	_exit_btn.add_theme_font_size_override("font_size", 6)
 	_style_mecha_button(_exit_btn, Color("#d93829"))
-	_exit_btn.pressed.connect(func() -> void: emit_signal("exit_requested"))
+	_exit_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		emit_signal("exit_requested")
+	)
 	top_panel.add_child(_exit_btn)
 
 	# Bottom contextual two-tap dock
@@ -334,6 +348,8 @@ func _refresh() -> void:
 	_pause_btn.text = ">" if sim.is_paused else "||"
 	_speed_btn.text = "%dx" % sim.speed_multiplier
 	_gadget_btn.disabled = sim.equipped_gadget.is_empty() or sim.gadget_used
+	if _mute_btn != null:
+		_mute_btn.text = "MUT" if AudioManager.is_all_muted() else "SND"
 	_refresh_wave_button()
 
 
@@ -352,6 +368,7 @@ func _refresh_wave_button() -> void:
 func _on_pause_pressed() -> void:
 	if sim == null:
 		return
+	AudioManager.play_sfx("ui_click")
 	sim.is_paused = not sim.is_paused
 	_refresh()
 
@@ -359,18 +376,28 @@ func _on_pause_pressed() -> void:
 func _on_speed_pressed() -> void:
 	if sim == null:
 		return
+	AudioManager.play_sfx("ui_click")
 	sim.speed_multiplier = (sim.speed_multiplier % 3) + 1
 	_refresh()
 
 
 func _on_next_wave_pressed() -> void:
 	if sim != null:
+		AudioManager.play_sfx("ui_click")
 		sim.launch_next_wave_early()
 
 
 func _on_gadget_pressed() -> void:
 	if sim != null:
+		AudioManager.play_sfx("ui_click")
 		sim.activate_gadget(sim.selected_tower)
+
+
+func _on_mute_pressed() -> void:
+	AudioManager.toggle_quick_mute()
+	if _mute_btn != null:
+		_mute_btn.text = "MUT" if AudioManager.is_all_muted() else "SND"
+	AudioManager.play_sfx("ui_click")
 
 
 func _on_tile_selected(cell: Vector2i) -> void:

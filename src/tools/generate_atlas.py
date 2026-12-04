@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw
 
 TILE = 32
 COLS = 8
-ROWS = 7
+ROWS = 9
 
 OUTLINE = (13, 17, 23, 255)        # #0d1117
 SLATE_DARK = (20, 24, 29, 255)     # #14181d
@@ -317,6 +317,85 @@ def build_atlas(out_path: Path) -> None:
     d.rectangle([ox + 16, oy + 4, ox + 46, oy + 14], fill=(92, 108, 128, 255), outline=OUTLINE)
     d.rectangle([ox + 16, oy + 49, ox + 46, oy + 59], fill=(92, 108, 128, 255), outline=OUTLINE)
     d.ellipse([ox + 24, oy + 22, ox + 42, oy + 40], fill=AMBER_BRIGHT, outline=OUTLINE)
+
+    # --- ROW 7: TURRET BASE RANK VARIANTS (Lv 2, Lv 3, Lv 4, Lv 5, Lv 5B) ---
+    def draw_pedestal(col_idx: int, trim_col: tuple[int, int, int, int] = SLATE_LIGHT) -> tuple[int, int]:
+        px, py = cell_origin(col_idx, 7)
+        d.rectangle([px + 3, py + 3, px + 28, py + 28], fill=SLATE_BASE, outline=OUTLINE)
+        d.rectangle([px + 4, py + 4, px + 27, py + 27], outline=trim_col)
+        d.rectangle([px + 4, py + 24, px + 8, py + 27], fill=AMBER)
+        d.rectangle([px + 23, py + 24, px + 27, py + 27], fill=AMBER)
+        d.ellipse([px + 7, py + 7, px + 24, py + 24], fill=SLATE_DARK, outline=OUTLINE)
+        return px, py
+
+    # (0,7) Lv 2: 1 bright Amber pip (4x2) in recessed bottom bar
+    # (1,7) Lv 3: 2 bright Amber pips (4x2, 1px dark gap)
+    # (2,7) Lv 4: 3 bright Amber pips (4x2, 1px dark gap)
+    for pip_count in [1, 2, 3]:
+        px, py = draw_pedestal(pip_count - 1)
+        bar_w = pip_count * 4 + (pip_count - 1) + 2
+        bx0 = px + 16 - bar_w // 2
+        d.rectangle([bx0, py + 25, bx0 + bar_w - 1, py + 29], fill=OUTLINE, outline=OUTLINE)
+        for p_i in range(pip_count):
+            ix0 = bx0 + 1 + p_i * 5
+            d.rectangle([ix0, py + 26, ix0 + 3, py + 27], fill=AMBER_BRIGHT)
+
+    # (3,7) Lv 5: Solid Gold/Amber metallic trim frame (#ffb703)
+    px, py = draw_pedestal(3, (255, 183, 3, 255))
+    d.rectangle([px + 2, py + 2, px + 29, py + 29], outline=(255, 183, 3, 255))
+    d.rectangle([px + 3, py + 3, px + 28, py + 28], outline=(255, 209, 102, 255))
+
+    # (4,7) Lv 5B: Solid Cyan metallic trim frame (#00e5ff)
+    px, py = draw_pedestal(4, (0, 229, 255, 255))
+    d.rectangle([px + 2, py + 2, px + 29, py + 29], outline=(0, 229, 255, 255))
+    d.rectangle([px + 3, py + 3, px + 28, py + 28], outline=(140, 245, 255, 255))
+
+    # --- ROW 8: REINFORCED LV 5 TURRET TOP SPRITES ---
+    # (1,8) VULCAN LV5: heavier twin-barrel shroud + reinforced armor + green LED
+    ox, oy = cell_origin(1, 8)
+    d.rectangle([ox + 5, oy + 7, ox + 21, oy + 24], fill=(78, 98, 66, 255), outline=OUTLINE)
+    d.rectangle([ox + 6, oy + 8, ox + 20, oy + 23], outline=(145, 175, 125, 255))
+    d.rectangle([ox + 8, oy + 23, ox + 17, oy + 27], fill=(224, 159, 36, 255), outline=OUTLINE)
+    d.rectangle([ox + 20, oy + 10, ox + 31, oy + 21], fill=(56, 69, 48, 255), outline=OUTLINE)
+    d.rectangle([ox + 21, oy + 11, ox + 30, oy + 14], fill=(170, 182, 196, 255))
+    d.rectangle([ox + 21, oy + 17, ox + 30, oy + 20], fill=(170, 182, 196, 255))
+    d.rectangle([ox + 10, oy + 13, ox + 14, oy + 18], fill=(0, 255, 102, 255), outline=OUTLINE)
+
+    # (2,8) RAILGUN LV5: wider cyan coils + reinforced housing + 20% shorter twin rails + blue LED
+    ox, oy = cell_origin(2, 8)
+    d.rectangle([ox + 5, oy + 7, ox + 19, oy + 24], fill=(50, 76, 110, 255), outline=OUTLINE)
+    d.rectangle([ox + 7, oy + 4, ox + 17, oy + 8], fill=(74, 216, 255, 255), outline=OUTLINE)
+    d.rectangle([ox + 7, oy + 23, ox + 17, oy + 27], fill=(74, 216, 255, 255), outline=OUTLINE)
+    d.rectangle([ox + 19, oy + 10, ox + 26, oy + 14], fill=(140, 172, 214, 255), outline=OUTLINE)
+    d.rectangle([ox + 19, oy + 17, ox + 26, oy + 21], fill=(140, 172, 214, 255), outline=OUTLINE)
+    d.rectangle([ox + 19, oy + 14, ox + 26, oy + 17], fill=(120, 235, 255, 255))
+    d.rectangle([ox + 9, oy + 13, ox + 13, oy + 18], fill=(0, 170, 255, 255), outline=OUTLINE)
+
+    # (3,8) MORTAR LV5: reinforced armor plates + thick square muzzle + red LED
+    ox, oy = cell_origin(3, 8)
+    d.rectangle([ox + 4, oy + 6, ox + 20, oy + 25], fill=(82, 81, 70, 255), outline=OUTLINE)
+    d.rectangle([ox + 5, oy + 7, ox + 19, oy + 24], outline=(145, 142, 126, 255))
+    d.rectangle([ox + 16, oy + 8, ox + 24, oy + 23], fill=(107, 105, 93, 255), outline=OUTLINE)
+    d.rectangle([ox + 22, oy + 6, ox + 31, oy + 25], fill=(145, 142, 126, 255), outline=OUTLINE)
+    d.rectangle([ox + 25, oy + 9, ox + 30, oy + 22], fill=SLATE_DARK)
+    d.rectangle([ox + 7, oy + 13, ox + 11, oy + 18], fill=(255, 42, 42, 255), outline=OUTLINE)
+
+    # (4,8) FROST LV5: reinforced cryo armor + wider cooling fins + pure white LED
+    ox, oy = cell_origin(4, 8)
+    d.rectangle([ox + 5, oy + 6, ox + 21, oy + 25], fill=(180, 202, 222, 255), outline=OUTLINE)
+    d.rectangle([ox + 6, oy + 7, ox + 20, oy + 24], outline=(245, 250, 255, 255))
+    d.rectangle([ox + 20, oy + 9, ox + 29, oy + 22], fill=(140, 175, 205, 255), outline=OUTLINE)
+    d.rectangle([ox + 20, oy + 13, ox + 28, oy + 18], fill=(120, 235, 255, 255))
+    d.rectangle([ox + 8, oy + 9, ox + 12, oy + 14], fill=(255, 255, 255, 255), outline=OUTLINE)
+    d.rectangle([ox + 8, oy + 17, ox + 12, oy + 22], fill=(255, 255, 255, 255), outline=OUTLINE)
+
+    # (5,8) TESLA LV5: thicker metallic arc ring + steel lattice + sphere (NO LED)
+    ox, oy = cell_origin(5, 8)
+    d.ellipse([ox + 4, oy + 4, ox + 27, oy + 27], outline=(160, 175, 196, 255), width=2)
+    d.line([ox + 6, oy + 6, ox + 25, oy + 25], fill=(138, 148, 166, 255), width=2)
+    d.line([ox + 25, oy + 6, ox + 6, oy + 25], fill=(138, 148, 166, 255), width=2)
+    d.ellipse([ox + 9, oy + 9, ox + 22, oy + 22], fill=(190, 202, 218, 255), outline=OUTLINE)
+    d.rectangle([ox + 12, oy + 11, ox + 15, oy + 14], fill=(245, 250, 255, 255))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path, "PNG")

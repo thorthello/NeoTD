@@ -79,6 +79,17 @@ func configure(p_id: int, p_class_id: int, p_cell: Vector2i, map_data: MapData) 
 	recoil_timer = 0.0
 
 
+func sync_visuals(atlas_regions: Dictionary) -> void:
+	if base_sprite != null:
+		var base_key: String = "turret_base_lv5b" if (level >= 5 and is_sidegrade_5b) else ("turret_base_lv%d" % clampi(level, 1, 5))
+		if atlas_regions.has(base_key):
+			base_sprite.texture = atlas_regions[base_key]
+	if top_sprite != null:
+		var top_key: String = ("tower_%d_lv5" % class_id) if level >= 5 else ("tower_%d" % class_id)
+		if atlas_regions.has(top_key):
+			top_sprite.texture = atlas_regions[top_key]
+
+
 func get_damage() -> float:
 	var def: Dictionary = TowerData.get_def(class_id)
 	var base_dmg: float = float(def["damage"][level - 1])

@@ -667,33 +667,137 @@ func _build_codex_modal() -> void:
 func _build_settings_modal() -> void:
 	_settings_overlay = PanelContainer.new()
 	_settings_overlay.visible = false
+	var modal_sb := StyleBoxFlat.new()
+	modal_sb.bg_color = Color("#131920")
+	modal_sb.border_color = Color("#e09f24")
+	modal_sb.set_border_width_all(2)
+	modal_sb.set_content_margin_all(10)
+	_settings_overlay.add_theme_stylebox_override("panel", modal_sb)
 	_settings_overlay.set_anchors_preset(PRESET_CENTER)
-	_settings_overlay.custom_minimum_size = Vector2(240, 110)
+	_settings_overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_settings_overlay.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_settings_overlay.custom_minimum_size = Vector2(310, 175)
 	add_child(_settings_overlay)
 
 	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 5)
 	_settings_overlay.add_child(vbox)
 
 	var lbl := Label.new()
-	lbl.text = "TERMINAL SETTINGS // HUD THEME"
-	lbl.add_theme_font_size_override("font_size", 9)
+	lbl.text = "TERMINAL SETTINGS // AUDIO & THEME"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 10)
 	lbl.add_theme_color_override("font_color", Color("#e09f24"))
 	vbox.add_child(lbl)
 
+	# Sound Effects (SFX) Row
+	var sfx_row := HBoxContainer.new()
+	sfx_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(sfx_row)
+
+	var sfx_lbl := Label.new()
+	sfx_lbl.text = "SFX"
+	sfx_lbl.custom_minimum_size = Vector2(36, 0)
+	sfx_lbl.add_theme_font_size_override("font_size", 8)
+	sfx_row.add_child(sfx_lbl)
+
+	var sfx_toggle := Button.new()
+	sfx_toggle.custom_minimum_size = Vector2(56, 20)
+	sfx_toggle.text = "[ ON ]" if AudioManager.sfx_enabled else "[ MUTED ]"
+	sfx_toggle.add_theme_font_size_override("font_size", 7)
+	sfx_row.add_child(sfx_toggle)
+
+	var sfx_slider := HSlider.new()
+	sfx_slider.min_value = 0.0
+	sfx_slider.max_value = 100.0
+	sfx_slider.step = 5.0
+	sfx_slider.value = round(AudioManager.sfx_volume * 100.0)
+	sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sfx_row.add_child(sfx_slider)
+
+	var sfx_pct := Label.new()
+	sfx_pct.custom_minimum_size = Vector2(32, 0)
+	sfx_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sfx_pct.text = "%d%%" % int(sfx_slider.value)
+	sfx_pct.add_theme_font_size_override("font_size", 8)
+	sfx_row.add_child(sfx_pct)
+
+	sfx_toggle.pressed.connect(func() -> void:
+		AudioManager.set_sfx_enabled(not AudioManager.sfx_enabled)
+		sfx_toggle.text = "[ ON ]" if AudioManager.sfx_enabled else "[ MUTED ]"
+		AudioManager.play_sfx("ui_click")
+	)
+	sfx_slider.value_changed.connect(func(v: float) -> void:
+		sfx_pct.text = "%d%%" % int(v)
+		AudioManager.set_sfx_volume(v / 100.0)
+		AudioManager.play_sfx("ui_click")
+	)
+
+	# Retro Music (BGM) Row
+	var bgm_row := HBoxContainer.new()
+	bgm_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(bgm_row)
+
+	var bgm_lbl := Label.new()
+	bgm_lbl.text = "BGM"
+	bgm_lbl.custom_minimum_size = Vector2(36, 0)
+	bgm_lbl.add_theme_font_size_override("font_size", 8)
+	bgm_row.add_child(bgm_lbl)
+
+	var bgm_toggle := Button.new()
+	bgm_toggle.custom_minimum_size = Vector2(56, 20)
+	bgm_toggle.text = "[ ON ]" if AudioManager.music_enabled else "[ MUTED ]"
+	bgm_toggle.add_theme_font_size_override("font_size", 7)
+	bgm_row.add_child(bgm_toggle)
+
+	var bgm_slider := HSlider.new()
+	bgm_slider.min_value = 0.0
+	bgm_slider.max_value = 100.0
+	bgm_slider.step = 5.0
+	bgm_slider.value = round(AudioManager.music_volume * 100.0)
+	bgm_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bgm_row.add_child(bgm_slider)
+
+	var bgm_pct := Label.new()
+	bgm_pct.custom_minimum_size = Vector2(32, 0)
+	bgm_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	bgm_pct.text = "%d%%" % int(bgm_slider.value)
+	bgm_pct.add_theme_font_size_override("font_size", 8)
+	bgm_row.add_child(bgm_pct)
+
+	bgm_toggle.pressed.connect(func() -> void:
+		AudioManager.set_music_enabled(not AudioManager.music_enabled)
+		bgm_toggle.text = "[ ON ]" if AudioManager.music_enabled else "[ MUTED ]"
+		AudioManager.play_sfx("ui_click")
+	)
+	bgm_slider.value_changed.connect(func(v: float) -> void:
+		bgm_pct.text = "%d%%" % int(v)
+		AudioManager.set_music_volume(v / 100.0)
+	)
+
+	var theme_row := HBoxContainer.new()
+	theme_row.add_theme_constant_override("separation", 4)
+	vbox.add_child(theme_row)
 	for t_id in ["patrol_orange", "eva_unit", "rx_tactical"]:
 		var btn := Button.new()
-		btn.text = "THEME: %s" % t_id.to_upper()
-		btn.add_theme_font_size_override("font_size", 8)
+		btn.text = t_id.to_upper()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 7)
 		btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
 			SaveManager.set_active_theme(t_id)
-			_settings_overlay.visible = false
 		)
-		vbox.add_child(btn)
+		theme_row.add_child(btn)
 
 	var close_btn := Button.new()
-	close_btn.text = "CLOSE"
+	close_btn.text = "[ CLOSE ]"
+	close_btn.custom_minimum_size = Vector2(0, 22)
 	close_btn.add_theme_font_size_override("font_size", 8)
-	close_btn.pressed.connect(func() -> void: _settings_overlay.visible = false)
+	_style_btn(close_btn, Color("#e09f24"), Color("#232d3b"), 1)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		_settings_overlay.visible = false
+	)
 	vbox.add_child(close_btn)
 
 
@@ -713,7 +817,7 @@ func _build_credits_modal() -> void:
 	add_child(_credits_overlay)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 6)
 	_credits_overlay.add_child(vbox)
 
 	var title_lbl := Label.new()
@@ -730,13 +834,52 @@ func _build_credits_modal() -> void:
 	author_lbl.add_theme_color_override("font_color", Color("#00e5ff"))
 	vbox.add_child(author_lbl)
 
-	var body_lbl := Label.new()
-	body_lbl.text = "Free & Open Source Software released under the GNU Affero General Public License v3.0 (AGPL-3.0-or-later). Source code and full license terms are included in the project repository."
-	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_lbl.add_theme_font_size_override("font_size", 11)
-	vbox.add_child(body_lbl)
+	var license_lbl := Label.new()
+	license_lbl.text = "Released under GNU AGPLv3 (AGPL-3.0-or-later)"
+	license_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	license_lbl.add_theme_font_size_override("font_size", 10)
+	vbox.add_child(license_lbl)
+
+	var repo_hdr := Label.new()
+	repo_hdr.text = "Source code, updates & issue tracker:"
+	repo_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	repo_hdr.add_theme_font_size_override("font_size", 9)
+	repo_hdr.add_theme_color_override("font_color", Color("#9fb0c2"))
+	vbox.add_child(repo_hdr)
+
+	var repo_url: String = "https://github.com/thorthello/NeoTD"
+	var link_row := HBoxContainer.new()
+	link_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	link_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(link_row)
+
+	var link_btn := LinkButton.new()
+	link_btn.text = repo_url
+	link_btn.underline = LinkButton.UNDERLINE_MODE_ALWAYS
+	link_btn.add_theme_font_size_override("font_size", 10)
+	link_btn.add_theme_color_override("font_color", Color("#00e5ff"))
+	link_btn.add_theme_color_override("font_hover_color", Color("#ffd86b"))
+	link_btn.pressed.connect(func() -> void: OS.shell_open(repo_url))
+	link_row.add_child(link_btn)
+
+	var copy_btn := Button.new()
+	copy_btn.text = "[ COPY URL ]"
+	copy_btn.custom_minimum_size = Vector2(82, 22)
+	copy_btn.add_theme_font_size_override("font_size", 9)
+	_style_btn(copy_btn, Color("#00e5ff"), Color("#18202a"), 1)
+	copy_btn.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(repo_url)
+		copy_btn.text = "[ COPIED! ]"
+		get_tree().create_timer(1.5).timeout.connect(func() -> void:
+			if is_instance_valid(copy_btn):
+				copy_btn.text = "[ COPY URL ]"
+		)
+	)
+	link_row.add_child(copy_btn)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(spacer)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER

@@ -143,3 +143,38 @@ func get_buildable_ratio() -> float:
 	if grid.is_empty():
 		return 0.0
 	return float(buildable_count) / float(grid.size())
+
+
+func get_total_path_tiles() -> int:
+	var count: int = 0
+	for i in range(grid.size()):
+		var t: int = grid[i]
+		if t == TileType.PATH or t == TileType.SPAWN or t == TileType.BASE or t == TileType.WATER or t == TileType.SLOPE:
+			count += 1
+	return count
+
+
+func get_usable_buildable_ratio(max_dist_tiles: float = 2.5) -> float:
+	var path_cells: Array[Vector2i] = []
+	var build_cells: Array[Vector2i] = []
+	for y in range(height):
+		for x in range(width):
+			var c := Vector2i(x, y)
+			if is_walkable(c):
+				path_cells.append(c)
+			else:
+				var t: int = get_tile(c)
+				if t == TileType.BUILDABLE or t == TileType.ELEVATED or t == TileType.ENERGY_CORE:
+					build_cells.append(c)
+	if build_cells.is_empty():
+		return 0.0
+	var max_d_sq: float = max_dist_tiles * max_dist_tiles
+	var usable: int = 0
+	for bc in build_cells:
+		for pc in path_cells:
+			var dx: float = float(bc.x - pc.x)
+			var dy: float = float(bc.y - pc.y)
+			if dx * dx + dy * dy <= max_d_sq:
+				usable += 1
+				break
+	return float(usable) / float(build_cells.size())

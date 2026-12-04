@@ -37,8 +37,13 @@ func _init() -> void:
 				push_error("FAIL: Level %02d has no valid path to BASE" % lid)
 				all_ok = false
 			else:
-				print("OK: Level %02d (%dx%d) | Spawns: %d | PathLen: %d | Buildable: %.1f%%" % [
-					lid, m.width, m.height, m.spawn_cells.size(), dist, m.get_buildable_ratio() * 100.0
+				var p_tiles: int = m.get_total_path_tiles()
+				var u_cov: float = m.get_usable_buildable_ratio(2.5) * 100.0
+				if u_cov < 75.0:
+					push_error("FAIL: Level %02d usable coverage %.1f%% < 75%%" % [lid, u_cov])
+					all_ok = false
+				print("OK: Level %02d (%dx%d) | Spawns: %d | PathTiles: %d | PathLen: %d | UsableCov: %.1f%%" % [
+					lid, m.width, m.height, m.spawn_cells.size(), p_tiles, dist, u_cov
 				])
 
 	# 2. Validate procedural serpentine generator across Acts 1..4
@@ -46,8 +51,13 @@ func _init() -> void:
 		var pm := MapGenerator.generate("TEST-ACT-%d" % act, act, MapData.Biome.RURAL, 20)
 		var sp: Vector2i = pm.spawn_cells[0]
 		var dist: int = int(pm.distance_to_base.get(sp, -1))
-		print("OK: Procedural Act %d (%dx%d) | PathLen: %d | Buildable: %.1f%%" % [
-			act, pm.width, pm.height, dist, pm.get_buildable_ratio() * 100.0
+		var p_tiles: int = pm.get_total_path_tiles()
+		var u_cov: float = pm.get_usable_buildable_ratio(2.5) * 100.0
+		if p_tiles < int(float(pm.width + pm.height) * 2.3) or u_cov < 75.0:
+			push_error("FAIL: Procedural Act %d failed density/coverage (%d tiles, %.1f%%)" % [act, p_tiles, u_cov])
+			all_ok = false
+		print("OK: Procedural Act %d (%dx%d) | PathTiles: %d | PathLen: %d | UsableCov: %.1f%%" % [
+			act, pm.width, pm.height, p_tiles, dist, u_cov
 		])
 
 	# 3. Validate 1x vs 3x deterministic simulation equivalence
