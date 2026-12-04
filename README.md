@@ -5,6 +5,7 @@
 ---
 
 **Command the perimeter. Hold the line.**
+<img width="962" height="567" alt="Work-menu-02" src="https://github.com/user-attachments/assets/fb6204a9-b5fa-4870-9866-f85be84c17ad" />
 
 **NeoTD** is a tactical 2D pixel-art Tower Defense inspired by classic 1990s mecha-industrial anime. Deploy specialized defense turrets across urban bunkers and rural valleys, adapt to terrain modifiers, and stop relentless waves of armored mecha units before they breach your base.
 
