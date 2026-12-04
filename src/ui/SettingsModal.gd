@@ -18,10 +18,13 @@ class_name SettingsModal
 extends Control
 
 ## Reusable 1990s mecha-terminal Settings modal overlay for MainMenu and BattleHUD.
-## Blocks input tap-through behind the modal and persists changes via AudioManager/SaveManager.
+## Uses a full-rect dimmed backdrop + SafeArea MarginContainer + CenterContainer
+## so it stays dead-center across all desktop and mobile aspect ratios.
 
 signal closed
 
+var _safe_margin: MarginContainer = null
+var _panel: PanelContainer = null
 var _sfx_toggle: Button = null
 var _sfx_slider: HSlider = null
 var _sfx_pct: Label = null
@@ -33,12 +36,15 @@ var _syncing: bool = false
 
 func _ready() -> void:
 	visible = false
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_ui()
+	if get_viewport() != null and not get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.connect(_on_viewport_resized)
 
 
 func open() -> void:
+	_update_layout_bounds()
 	sync_from_audio_manager()
 	visible = true
 
@@ -46,6 +52,22 @@ func open() -> void:
 func close() -> void:
 	visible = false
 	emit_signal("closed")
+
+
+func _on_viewport_resized() -> void:
+	_update_layout_bounds()
+
+
+func _update_layout_bounds() -> void:
+	if _safe_margin != null and get_viewport() != null:
+		SafeAreaHelper.apply_to_margin_container(_safe_margin, get_viewport())
+	if _panel != null:
+		var vp_size: Vector2 = get_viewport_rect().size
+		if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+			vp_size = Vector2(480.0, 270.0)
+		var target_w: float = minf(vp_size.x * 0.78, 360.0)
+		var target_h: float = minf(vp_size.y * 0.82, 195.0)
+		_panel.custom_minimum_size = Vector2(target_w, target_h)
 
 
 func sync_from_audio_manager() -> void:
@@ -66,30 +88,39 @@ func sync_from_audio_manager() -> void:
 
 
 func _build_ui() -> void:
-	# Dimmed backdrop that blocks map/menu tap-through while modal is open
+	# Full-screen semi-transparent backdrop that blocks map/menu tap-through
 	var backdrop := ColorRect.new()
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.04, 0.06, 0.09, 0.72)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.03, 0.05, 0.08, 0.78)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(backdrop)
 
-	var panel := PanelContainer.new()
+	# Display Safe Area wrapper
+	_safe_margin = MarginContainer.new()
+	_safe_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_safe_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_safe_margin)
+
+	# CenterContainer guarantees dead-center modal placement on every aspect ratio
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_safe_margin.add_child(center)
+
+	_panel = PanelContainer.new()
 	var modal_sb := StyleBoxFlat.new()
 	modal_sb.bg_color = Color("#131920")
 	modal_sb.border_color = Color("#e09f24")
 	modal_sb.set_border_width_all(2)
 	modal_sb.set_content_margin_all(10)
-	panel.add_theme_stylebox_override("panel", modal_sb)
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(310, 175)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(panel)
+	_panel.add_theme_stylebox_override("panel", modal_sb)
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(_panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 5)
-	panel.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 6)
+	_panel.add_child(vbox)
 
 	var lbl := Label.new()
 	lbl.text = "TERMINAL SETTINGS // AUDIO & THEME"
@@ -105,7 +136,7 @@ func _build_ui() -> void:
 
 	var sfx_lbl := Label.new()
 	sfx_lbl.text = "SFX"
-	sfx_lbl.custom_minimum_size = Vector2(36, 0)
+	sfx_lbl.custom_minimum_size = Vector2(34, 0)
 	sfx_lbl.add_theme_font_size_override("font_size", 8)
 	sfx_row.add_child(sfx_lbl)
 
@@ -147,7 +178,7 @@ func _build_ui() -> void:
 
 	var bgm_lbl := Label.new()
 	bgm_lbl.text = "BGM"
-	bgm_lbl.custom_minimum_size = Vector2(36, 0)
+	bgm_lbl.custom_minimum_size = Vector2(34, 0)
 	bgm_lbl.add_theme_font_size_override("font_size", 8)
 	bgm_row.add_child(bgm_lbl)
 
@@ -196,9 +227,13 @@ func _build_ui() -> void:
 		)
 		theme_row.add_child(btn)
 
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(spacer)
+
 	var close_btn := Button.new()
 	close_btn.text = "[ CLOSE ]"
-	close_btn.custom_minimum_size = Vector2(0, 22)
+	close_btn.custom_minimum_size = Vector2(0, 24)
 	close_btn.add_theme_font_size_override("font_size", 8)
 	var close_sb := StyleBoxFlat.new()
 	close_sb.bg_color = Color("#232d3b")
@@ -215,4 +250,5 @@ func _build_ui() -> void:
 	)
 	vbox.add_child(close_btn)
 
+	_update_layout_bounds()
 	sync_from_audio_manager()

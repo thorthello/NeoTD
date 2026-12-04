@@ -149,11 +149,11 @@ func _draw_top_cockpit_bg(ctrl: Control) -> void:
 	# Hazard corner ticks
 	ctrl.draw_rect(Rect2(0, 0, 3, h - 1), Color("#d99b1e"), true)
 	ctrl.draw_rect(Rect2(w - 3, 0, 3, h - 1), Color("#d99b1e"), true)
-	# Fixed pod frames: Wave (4..94), Base HP (98..206), Coin (210..280)
+	# Fixed pod frames: Wave (28..114), Base HP (118..224), Coin (228..296)
 	for pod in [
-		[Rect2(4, 3, 90, 20), Color("#e88a24")],
-		[Rect2(98, 2, 108, 22), Color("#4a5a6e")],
-		[Rect2(210, 3, 70, 20), Color("#d99b1e")],
+		[Rect2(28, 3, 86, 20), Color("#e88a24")],
+		[Rect2(118, 2, 106, 22), Color("#4a5a6e")],
+		[Rect2(228, 3, 68, 20), Color("#d99b1e")],
 	]:
 		ctrl.draw_rect(pod[0], Color("#161d26"), true)
 		ctrl.draw_rect(pod[0], pod[1], false, 1.0)
@@ -209,101 +209,9 @@ func _build_ui() -> void:
 	top_panel.offset_bottom = 26
 	top_panel.draw.connect(_draw_top_cockpit_bg.bind(top_panel))
 
-	# Slot 1: Wave Pod (x=4..94)
-	_wave_label = Label.new()
-	_wave_label.position = Vector2(6, 5)
-	_wave_label.size = Vector2(86, 16)
-	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wave_label.add_theme_font_size_override("font_size", 8)
-	_wave_label.add_theme_color_override("font_color", Color("#ffb84d"))
-	top_panel.add_child(_wave_label)
-
-	# Slot 2: Base HP Pod (x=98..206)
-	_hp_label = Label.new()
-	_hp_label.position = Vector2(100, 3)
-	_hp_label.size = Vector2(104, 10)
-	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hp_label.add_theme_font_size_override("font_size", 7)
-	_hp_label.add_theme_color_override("font_color", Color("#d8e2ef"))
-	top_panel.add_child(_hp_label)
-
-	_hp_bar_ctrl = Control.new()
-	_hp_bar_ctrl.position = Vector2(104, 14)
-	_hp_bar_ctrl.size = Vector2(96, 7)
-	_hp_bar_ctrl.draw.connect(_draw_segmented_hp.bind(_hp_bar_ctrl))
-	top_panel.add_child(_hp_bar_ctrl)
-
-	# Slot 3: Coin Pod (x=210..280)
-	var coin_icon := TextureRect.new()
-	coin_icon.position = Vector2(213, 6)
-	coin_icon.size = Vector2(14, 14)
-	coin_icon.texture = _coin_icon_tex
-	coin_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	coin_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	top_panel.add_child(coin_icon)
-
-	_coin_label = Label.new()
-	_coin_label.position = Vector2(228, 6)
-	_coin_label.size = Vector2(49, 14)
-	_coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_coin_label.add_theme_font_size_override("font_size", 8)
-	_coin_label.add_theme_color_override("font_color", Color("#ffd86b"))
-	top_panel.add_child(_coin_label)
-
-	# Slot 4: Next Wave Button (x=284..364)
-	_next_wave_btn = Button.new()
-	_next_wave_btn.position = Vector2(284, 3)
-	_next_wave_btn.size = Vector2(80, 20)
-	_next_wave_btn.text = "NEXT +0C"
-	_next_wave_btn.add_theme_font_size_override("font_size", 7)
-	_style_mecha_button(_next_wave_btn, Color("#38d973"))
-	_next_wave_btn.pressed.connect(_on_next_wave_pressed)
-	top_panel.add_child(_next_wave_btn)
-
-	# Slot 5: Pause Button (x=366..386)
-	_pause_btn = Button.new()
-	_pause_btn.position = Vector2(366, 3)
-	_pause_btn.size = Vector2(20, 20)
-	_pause_btn.text = "||"
-	_pause_btn.add_theme_font_size_override("font_size", 8)
-	_style_mecha_button(_pause_btn, Color("#4a5a6e"))
-	_pause_btn.pressed.connect(_on_pause_pressed)
-	top_panel.add_child(_pause_btn)
-
-	# Slot 6: Speed Button (x=388..410)
-	_speed_btn = Button.new()
-	_speed_btn.position = Vector2(388, 3)
-	_speed_btn.size = Vector2(22, 20)
-	_speed_btn.text = "1x"
-	_speed_btn.add_theme_font_size_override("font_size", 8)
-	_style_mecha_button(_speed_btn, Color("#4a5a6e"))
-	_speed_btn.pressed.connect(_on_speed_pressed)
-	top_panel.add_child(_speed_btn)
-
-	# Slot 7: Gadget Button (x=412..430)
-	_gadget_btn = Button.new()
-	_gadget_btn.position = Vector2(412, 3)
-	_gadget_btn.size = Vector2(18, 20)
-	_gadget_btn.text = "G"
-	_gadget_btn.add_theme_font_size_override("font_size", 7)
-	_style_mecha_button(_gadget_btn, Color("#4aa8ff"))
-	_gadget_btn.pressed.connect(_on_gadget_pressed)
-	top_panel.add_child(_gadget_btn)
-
-	# Slot 8: Quick Mute Button (x=432..454)
-	_mute_btn = Button.new()
-	_mute_btn.position = Vector2(432, 3)
-	_mute_btn.size = Vector2(22, 20)
-	_mute_btn.text = "MUT" if AudioManager.is_all_muted() else "SND"
-	_mute_btn.add_theme_font_size_override("font_size", 6)
-	_style_mecha_button(_mute_btn, Color("#e09f24"))
-	_mute_btn.pressed.connect(_on_mute_pressed)
-	top_panel.add_child(_mute_btn)
-
-	# Slot 9: Abort / Exit Button (x=456..478)
+	# Slot 1: Abort / Exit Button on far left before Wave (x=4..26)
 	_exit_btn = Button.new()
-	_exit_btn.position = Vector2(456, 3)
+	_exit_btn.position = Vector2(4, 3)
 	_exit_btn.size = Vector2(22, 20)
 	_exit_btn.text = "ESC"
 	_exit_btn.add_theme_font_size_override("font_size", 6)
@@ -313,6 +221,101 @@ func _build_ui() -> void:
 		emit_signal("exit_requested")
 	)
 	top_panel.add_child(_exit_btn)
+
+	# Slot 2: Wave Pod (x=28..114)
+	_wave_label = Label.new()
+	_wave_label.position = Vector2(30, 5)
+	_wave_label.size = Vector2(82, 16)
+	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wave_label.add_theme_font_size_override("font_size", 8)
+	_wave_label.add_theme_color_override("font_color", Color("#ffb84d"))
+	top_panel.add_child(_wave_label)
+
+	# Slot 3: Base HP Pod (x=118..224)
+	_hp_label = Label.new()
+	_hp_label.position = Vector2(120, 3)
+	_hp_label.size = Vector2(102, 10)
+	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hp_label.add_theme_font_size_override("font_size", 7)
+	_hp_label.add_theme_color_override("font_color", Color("#d8e2ef"))
+	top_panel.add_child(_hp_label)
+
+	_hp_bar_ctrl = Control.new()
+	_hp_bar_ctrl.position = Vector2(123, 14)
+	_hp_bar_ctrl.size = Vector2(96, 7)
+	_hp_bar_ctrl.draw.connect(_draw_segmented_hp.bind(_hp_bar_ctrl))
+	top_panel.add_child(_hp_bar_ctrl)
+
+	# Slot 4: Coin Pod (x=228..296)
+	var coin_icon := TextureRect.new()
+	coin_icon.position = Vector2(231, 6)
+	coin_icon.size = Vector2(14, 14)
+	coin_icon.texture = _coin_icon_tex
+	coin_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	coin_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top_panel.add_child(coin_icon)
+
+	_coin_label = Label.new()
+	_coin_label.position = Vector2(246, 6)
+	_coin_label.size = Vector2(47, 14)
+	_coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_coin_label.add_theme_font_size_override("font_size", 8)
+	_coin_label.add_theme_color_override("font_color", Color("#ffd86b"))
+	top_panel.add_child(_coin_label)
+
+	# Slot 5: Pause Button (x=300..320)
+	_pause_btn = Button.new()
+	_pause_btn.position = Vector2(300, 3)
+	_pause_btn.size = Vector2(20, 20)
+	_pause_btn.text = "||"
+	_pause_btn.add_theme_font_size_override("font_size", 8)
+	_style_mecha_button(_pause_btn, Color("#4a5a6e"))
+	_pause_btn.pressed.connect(_on_pause_pressed)
+	top_panel.add_child(_pause_btn)
+
+	# Slot 6: Speed Button (x=322..344)
+	_speed_btn = Button.new()
+	_speed_btn.position = Vector2(322, 3)
+	_speed_btn.size = Vector2(22, 20)
+	_speed_btn.text = "1x"
+	_speed_btn.add_theme_font_size_override("font_size", 8)
+	_style_mecha_button(_speed_btn, Color("#4a5a6e"))
+	_speed_btn.pressed.connect(_on_speed_pressed)
+	top_panel.add_child(_speed_btn)
+
+	# Slot 7: Gadget Button (x=346..364)
+	_gadget_btn = Button.new()
+	_gadget_btn.position = Vector2(346, 3)
+	_gadget_btn.size = Vector2(18, 20)
+	_gadget_btn.text = "G"
+	_gadget_btn.add_theme_font_size_override("font_size", 7)
+	_style_mecha_button(_gadget_btn, Color("#4aa8ff"))
+	_gadget_btn.pressed.connect(_on_gadget_pressed)
+	top_panel.add_child(_gadget_btn)
+
+	# Slot 8: Quick Mute Button (x=366..388)
+	_mute_btn = Button.new()
+	_mute_btn.position = Vector2(366, 3)
+	_mute_btn.size = Vector2(22, 20)
+	_mute_btn.text = "MUT" if AudioManager.is_all_muted() else "SND"
+	_mute_btn.add_theme_font_size_override("font_size", 6)
+	_style_mecha_button(_mute_btn, Color("#e09f24"))
+	_mute_btn.pressed.connect(_on_mute_pressed)
+	top_panel.add_child(_mute_btn)
+
+	# Slot 9: Next Wave Button anchored to far right edge for thumb reachability
+	_next_wave_btn = Button.new()
+	_next_wave_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_next_wave_btn.offset_left = -88
+	_next_wave_btn.offset_top = 3
+	_next_wave_btn.offset_right = -4
+	_next_wave_btn.offset_bottom = 23
+	_next_wave_btn.text = "NEXT +0C"
+	_next_wave_btn.add_theme_font_size_override("font_size", 7)
+	_style_mecha_button(_next_wave_btn, Color("#38d973"))
+	_next_wave_btn.pressed.connect(_on_next_wave_pressed)
+	top_panel.add_child(_next_wave_btn)
 
 	# Bottom contextual two-tap dock (leaves 52px on bottom-right for [ SET ])
 	_dock_panel = PanelContainer.new()

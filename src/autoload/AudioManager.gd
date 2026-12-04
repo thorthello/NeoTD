@@ -36,6 +36,7 @@ var _sfx_last_ms: Dictionary = {}
 
 var _bgm_player: AudioStreamPlayer = null
 var _bgm_stream: AudioStreamWAV = null
+var _bgm_thread: Thread = null
 var _is_headless: bool = false
 
 
@@ -50,8 +51,22 @@ func _ready() -> void:
 
 	_init_players()
 	_bake_all_sfx()
-	_bake_snes_bgm()
-	if _bgm_stream != null:
+	_bgm_thread = Thread.new()
+	_bgm_thread.start(_bake_gba_bgm_threaded)
+
+
+func _exit_tree() -> void:
+	if _bgm_thread != null and _bgm_thread.is_started():
+		_bgm_thread.wait_to_finish()
+
+
+func _bake_gba_bgm_threaded() -> void:
+	_bake_gba_bgm()
+	call_deferred("_on_bgm_baked")
+
+
+func _on_bgm_baked() -> void:
+	if _bgm_player != null and _bgm_stream != null:
 		_bgm_player.stream = _bgm_stream
 		_bgm_player.play()
 
@@ -325,89 +340,263 @@ func _synth_two_tone(f1: float, f2: float, dur: float, amp: float) -> AudioStrea
 	return _make_wav(buf)
 
 
-func _bake_snes_bgm() -> void:
-	# 16-bar 125 BPM tactical mecha loop (16th-note resolution = 256 steps)
-	var step_dur: float = 60.0 / 125.0 / 4.0  # 0.12s per 16th note
+static func _expand_phrase(events: Array) -> Array[int]:
+	var out: Array[int] = []
+	for ev in events:
+		var note: int = int(ev[0])
+		var dur: int = maxi(1, int(ev[1]))
+		if note <= 0:
+			for _i in range(dur):
+				out.append(0)
+		else:
+			out.append(note)
+			for _i in range(dur - 1):
+				out.append(-1)  # Sustain
+	return out
+
+
+func _bake_gba_bgm() -> void:
+	# 64-bar 128 BPM original GBA / Vintage Nintendo tactical chiptune (~120s loop, 1024 16th-note steps)
+	var bpm: float = 128.0
+	var step_dur: float = 60.0 / bpm / 4.0
 	var step_samples: int = int(round(step_dur * float(SAMPLE_RATE)))
-	var total_steps: int = 256
+	var total_bars: int = 64
+	var total_steps: int = total_bars * 16
 	var total_samples: int = step_samples * total_steps
 
 	var buf := PackedFloat32Array()
 	buf.resize(total_samples)
 
-	# MIDI note frequencies helper
 	var midi_to_hz := func(m: int) -> float:
 		return 440.0 * pow(2.0, float(m - 69) / 12.0)
 
-	# 4-bar tactical minor progression repeated 4x with variation: Am, F, G, Em
-	var bass_roots: Array[int] = [45, 45, 41, 41, 43, 43, 40, 40]  # 2 beats each
-	var lead_motif: Array[int] = [
-		69, 0, 72, 0, 76, 0, 72, 74,  76, 0, 79, 0, 76, 0, 74, 72,
-		69, 0, 72, 0, 74, 0, 72, 71,  69, 0, 67, 0, 64, 0, 0, 0,
-	]
-	var arp_chords: Array[Array] = [
-		[57, 60, 64],  # Am
-		[53, 57, 60],  # F
-		[55, 59, 62],  # G
-		[52, 55, 59],  # Em
+	# Chord definitions: [bass_root_midi, arp_0, arp_1, arp_2, harm_offset]
+	var chords := {
+		"Am": [45, 57, 60, 64],
+		"F":  [41, 53, 57, 60],
+		"G":  [43, 55, 59, 62],
+		"Em": [40, 52, 55, 59],
+		"Dm": [38, 50, 53, 57],
+		"E7": [40, 52, 56, 59],
+		"C":  [36, 48, 52, 55],
+		"Bb": [46, 58, 62, 65],
+		"Gm": [43, 55, 58, 62],
+		"A7": [45, 57, 61, 64],
+	}
+
+	# 64-bar progression (A1 -> B -> C -> A2)
+	var prog: Array[String] = [
+		# Bars 1-16: Section A1 (Tactical March - A Minor)
+		"Am", "F", "G", "Em",  "Am", "F", "Dm", "E7",
+		"Am", "F", "G", "Em",  "Am", "F", "Dm", "E7",
+		# Bars 17-32: Section B (Strategic Horizon - F/C Major)
+		"F", "G", "Em", "Am",  "F", "G", "C", "E7",
+		"F", "G", "Em", "Am",  "F", "G", "C", "E7",
+		# Bars 33-48: Section C (Frontline Surge - D Minor)
+		"Dm", "Bb", "C", "A7", "Dm", "Bb", "Gm", "A7",
+		"Dm", "Bb", "C", "A7", "Dm", "Bb", "Gm", "A7",
+		# Bars 49-64: Section A2 (Full Climax & Turnaround - A Minor)
+		"Am", "F", "G", "Em",  "Am", "F", "Dm", "E7",
+		"Am", "F", "G", "Em",  "Am", "F", "Dm", "E7",
 	]
 
+	# Section A melody (16 bars = 256 steps)
+	var sec_a_events: Array = [
+		# Bar 1-4
+		[69, 4], [72, 2], [76, 4], [74, 2], [72, 4],
+		[69, 4], [72, 2], [77, 4], [76, 2], [72, 4],
+		[71, 4], [74, 2], [79, 4], [77, 2], [74, 4],
+		[76, 6], [74, 2], [71, 6], [0, 2],
+		# Bar 5-8
+		[69, 3], [72, 3], [76, 4], [79, 2], [76, 4],
+		[77, 4], [76, 2], [72, 4], [69, 6],
+		[74, 4], [77, 2], [81, 4], [79, 2], [77, 4],
+		[76, 8], [80, 4], [76, 4],
+		# Bar 9-12 (Upper response)
+		[81, 4], [79, 2], [76, 4], [74, 2], [72, 4],
+		[77, 4], [76, 2], [72, 4], [69, 6],
+		[79, 4], [77, 2], [74, 4], [71, 2], [74, 4],
+		[76, 6], [74, 2], [71, 6], [0, 2],
+		# Bar 13-16 (Cadence)
+		[69, 3], [72, 3], [76, 4], [79, 2], [76, 4],
+		[77, 4], [76, 2], [72, 4], [69, 6],
+		[74, 4], [77, 2], [76, 2], [74, 4], [72, 4],
+		[71, 6], [72, 2], [74, 4], [76, 4],
+	]
+
+	# Section B melody (16 bars = 256 steps)
+	var sec_b_events: Array = [
+		# Bar 17-20
+		[72, 4], [77, 4], [81, 4], [79, 4],
+		[74, 4], [79, 4], [83, 4], [81, 4],
+		[79, 6], [76, 2], [71, 4], [76, 4],
+		[72, 6], [74, 2], [76, 6], [0, 2],
+		# Bar 21-24
+		[69, 4], [72, 2], [77, 4], [76, 2], [74, 4],
+		[67, 4], [71, 2], [74, 4], [79, 6],
+		[76, 4], [79, 2], [84, 4], [83, 2], [79, 4],
+		[80, 6], [76, 2], [71, 6], [0, 2],
+		# Bar 25-28 (Lifted harmony variation)
+		[77, 4], [76, 2], [77, 2], [81, 4], [79, 4],
+		[79, 4], [77, 2], [79, 2], [83, 4], [81, 4],
+		[79, 4], [76, 4], [74, 4], [76, 4],
+		[72, 8], [76, 4], [79, 4],
+		# Bar 29-32
+		[81, 4], [79, 2], [77, 4], [76, 2], [74, 4],
+		[79, 4], [77, 2], [74, 4], [71, 6],
+		[72, 4], [76, 2], [79, 4], [84, 6],
+		[83, 4], [80, 4], [76, 4], [74, 4],
+	]
+
+	# Section C melody (16 bars = 256 steps)
+	var sec_c_events: Array = [
+		# Bar 33-36
+		[74, 3], [77, 3], [81, 4], [79, 2], [77, 4],
+		[74, 3], [77, 3], [82, 4], [81, 2], [77, 4],
+		[76, 3], [79, 3], [84, 4], [83, 2], [79, 4],
+		[81, 6], [79, 2], [76, 4], [73, 4],
+		# Bar 37-40
+		[77, 4], [76, 4], [74, 4], [72, 4],
+		[74, 4], [70, 4], [67, 4], [70, 4],
+		[67, 4], [70, 4], [74, 4], [77, 4],
+		[76, 6], [73, 2], [69, 6], [0, 2],
+		# Bar 41-44
+		[74, 2], [77, 2], [81, 4], [79, 2], [77, 2], [76, 4],
+		[74, 2], [77, 2], [82, 4], [81, 2], [79, 2], [77, 4],
+		[76, 2], [79, 2], [84, 4], [83, 2], [81, 2], [79, 4],
+		[81, 8], [76, 4], [73, 4],
+		# Bar 45-48 (Build back to Am)
+		[77, 4], [79, 4], [81, 4], [86, 4],
+		[82, 4], [81, 4], [77, 4], [74, 4],
+		[79, 4], [77, 4], [74, 4], [70, 4],
+		[73, 4], [76, 4], [81, 4], [79, 4],
+	]
+
+	var lead_a := _expand_phrase(sec_a_events)
+	var lead_b := _expand_phrase(sec_b_events)
+	var lead_c := _expand_phrase(sec_c_events)
+
+	var lead_steps: Array[int] = []
+	lead_steps.append_array(lead_a)
+	lead_steps.append_array(lead_b)
+	lead_steps.append_array(lead_c)
+	lead_steps.append_array(lead_a)
+	while lead_steps.size() < total_steps:
+		lead_steps.append(0)
+
 	var lead_phase: float = 0.0
+	var harm_phase: float = 0.0
 	var bass_phase: float = 0.0
 	var arp_phase: float = 0.0
+
+	var cur_lead_hz: float = 0.0
+	var cur_harm_hz: float = 0.0
+	var lead_age: int = 0
+	var sr_f: float = float(SAMPLE_RATE)
 
 	for st in range(total_steps):
 		var bar: int = int(st / 16)
 		var step_in_bar: int = st % 16
-		var chord_idx: int = bar % 4
-		var bass_note: int = bass_roots[(bar % 4) * 2 + (1 if step_in_bar >= 8 else 0)]
-		if (st % 4) == 2:
-			bass_note += 12  # Driving octave bounce
+		var ch_name: String = prog[bar]
+		var ch: Array = chords[ch_name]
 
-		var lead_note: int = lead_motif[st % lead_motif.size()]
-		if bar >= 8 and lead_note > 0 and (bar % 2 == 1):
-			lead_note += 5  # B-section harmonic lift
+		# Lead note & sustain tracking
+		var l_code: int = lead_steps[st]
+		if l_code > 0:
+			cur_lead_hz = midi_to_hz.call(l_code)
+			lead_age = 0
+			# Counter-harmony active in Sections B, C, and Climax A2
+			if bar >= 16:
+				cur_harm_hz = midi_to_hz.call(l_code - 4 if (bar % 2 == 0) else l_code - 5)
+			else:
+				cur_harm_hz = 0.0
+		elif l_code == 0:
+			cur_lead_hz = 0.0
+			cur_harm_hz = 0.0
+			lead_age = 0
+		else:
+			lead_age += 1
 
-		var chord: Array = arp_chords[chord_idx]
-		var arp_note: int = int(chord[st % 3]) + 12
+		# Bass pattern (driving 8th/16th GBA groove with octave bounce)
+		var bass_midi: int = int(ch[0])
+		if step_in_bar % 4 == 2:
+			bass_midi += 12
+		elif step_in_bar == 14:
+			bass_midi += 7
+		var bass_hz: float = midi_to_hz.call(bass_midi)
 
-		var bass_hz: float = midi_to_hz.call(bass_note)
-		var lead_hz: float = 0.0 if lead_note == 0 else midi_to_hz.call(lead_note)
-		var arp_hz: float = midi_to_hz.call(arp_note)
+		# Arpeggio shimmer
+		var arp_midi: int = int(ch[1 + (st % 3)]) + 12
+		var arp_hz: float = midi_to_hz.call(arp_midi)
 
-		var is_kick: bool = (step_in_bar % 4 == 0)
-		var is_snare: bool = (step_in_bar == 4 or step_in_bar == 12)
+		# Percussion with 4-bar fills
+		var is_fill_bar: bool = (bar % 4 == 3 and step_in_bar >= 12)
+		var is_kick: bool = (step_in_bar == 0 or step_in_bar == 6 or step_in_bar == 8)
+		var is_snare: bool = (step_in_bar == 4 or step_in_bar == 12) or (is_fill_bar and step_in_bar % 2 == 0)
 		var is_hat: bool = (step_in_bar % 2 == 1)
+		var vib_active: bool = (lead_age >= 2 and cur_lead_hz > 0.0)
+		var lead_env_base: float = maxf(0.45, 1.0 - float(lead_age) * 0.07)
 
 		var base_idx: int = st * step_samples
+		var inv_step_samples: float = 1.0 / float(step_samples)
+		var l_inc: float = cur_lead_hz / sr_f
+		var h_inc: float = cur_harm_hz / sr_f
+		var b_inc: float = bass_hz / sr_f
+		var a_inc: float = arp_hz / sr_f
+		var duty: float = 0.25 if bar < 32 else 0.35
+		var lcg: int = 1337 + st * 7919
+
 		for s in range(step_samples):
-			var lt: float = float(s) / float(step_samples)
+			var lt: float = float(s) * inv_step_samples
 			var mix: float = 0.0
 
-			# Ch 1: Triangle bassline
-			bass_phase += bass_hz / float(SAMPLE_RATE)
-			var tri: float = 1.0 - 4.0 * absf(fmod(bass_phase, 1.0) - 0.5)
-			mix += tri * (1.0 - lt * 0.35) * 0.26
+			# Ch 1: GBA Pulse Lead with legato envelope & vibrato
+			if l_inc > 0.0:
+				var f_inc: float = l_inc
+				if vib_active:
+					f_inc *= (1.0 + 0.008 * sin(TAU * 5.5 * (float(base_idx + s) / sr_f)))
+				lead_phase += f_inc
+				if lead_phase >= 1.0:
+					lead_phase -= 1.0
+				var sq_lead: float = 1.0 if lead_phase < duty else -1.0
+				var env_l: float = lead_env_base * (minf(1.0, lt * 6.0) if lead_age == 0 else 1.0)
+				mix += sq_lead * env_l * 0.16
 
-			# Ch 2: Pulse-width lead melody
-			if lead_hz > 0.0:
-				lead_phase += lead_hz / float(SAMPLE_RATE)
-				var sq_lead: float = 1.0 if fmod(lead_phase, 1.0) < 0.25 else -1.0
-				mix += sq_lead * (1.0 - lt * 0.5) * 0.16
+			# Ch 2: GBA Wave Counter-Harmony (soft triangle)
+			if h_inc > 0.0:
+				harm_phase += h_inc
+				if harm_phase >= 1.0:
+					harm_phase -= 1.0
+				var tri_h: float = 1.0 - 4.0 * absf(harm_phase - 0.5)
+				mix += tri_h * lead_env_base * 0.11
 
-			# Ch 3: Rapid arpeggio chord
-			arp_phase += arp_hz / float(SAMPLE_RATE)
-			var sq_arp: float = 1.0 if fmod(arp_phase, 1.0) < 0.5 else -1.0
-			mix += sq_arp * (1.0 - lt * 0.7) * 0.08
+			# Ch 3: Triangle Bassline
+			bass_phase += b_inc
+			if bass_phase >= 1.0:
+				bass_phase -= 1.0
+			var tri_b: float = 1.0 - 4.0 * absf(bass_phase - 0.5)
+			mix += tri_b * (1.0 - lt * 0.30) * 0.25
 
-			# Ch 4: Percussion (kick thump / noise snare & hi-hat)
-			if is_kick and lt < 0.45:
-				var k_hz: float = lerpf(110.0, 42.0, lt / 0.45)
-				mix += sin(TAU * k_hz * lt * step_dur) * (1.0 - lt / 0.45) * 0.28
-			if is_snare and lt < 0.5:
-				mix += randf_range(-1.0, 1.0) * (1.0 - lt / 0.5) * 0.18
-			elif is_hat and lt < 0.22:
-				mix += randf_range(-1.0, 1.0) * (1.0 - lt / 0.22) * 0.07
+			# Ch 4: Rapid Arpeggio Shimmer
+			arp_phase += a_inc
+			if arp_phase >= 1.0:
+				arp_phase -= 1.0
+			var sq_arp: float = 1.0 if arp_phase < 0.5 else -1.0
+			mix += sq_arp * (1.0 - lt * 0.65) * 0.065
+
+			# Ch 5: GBA Percussion
+			if is_kick and lt < 0.42:
+				var k_t: float = lt / 0.42
+				var k_hz: float = 115.0 + (42.0 - 115.0) * k_t
+				mix += sin(TAU * k_hz * lt * step_dur) * (1.0 - k_t) * 0.26
+			if is_snare and lt < 0.48:
+				lcg = (lcg * 1664525 + 1013904223) & 0x7fffffff
+				var n_s: float = float(lcg) / 1073741824.0 - 1.0
+				mix += n_s * (1.0 - lt / 0.48) * 0.16
+			elif is_hat and lt < 0.20:
+				lcg = (lcg * 1664525 + 1013904223) & 0x7fffffff
+				var n_h: float = float(lcg) / 1073741824.0 - 1.0
+				mix += n_h * (1.0 - lt / 0.20) * 0.06
 
 			buf[base_idx + s] = clampf(mix, -0.95, 0.95)
 

@@ -128,10 +128,13 @@ func _build_ui() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
 	vbox.add_child(scroll)
 
 	_items_box = VBoxContainer.new()
 	_items_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_items_box.mouse_filter = Control.MOUSE_FILTER_PASS
 	_items_box.add_theme_constant_override("separation", 6)
 	scroll.add_child(_items_box)
 
@@ -152,6 +155,7 @@ func refresh() -> void:
 func _add_section(title: String, save_cat: String, entries: Array, kind: String) -> void:
 	var lbl := Label.new()
 	lbl.text = title
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_font_size_override("font_size", 8)
 	lbl.add_theme_color_override("font_color", Color("#e09f24"))
 	_items_box.add_child(lbl)
@@ -159,6 +163,7 @@ func _add_section(title: String, save_cat: String, entries: Array, kind: String)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.mouse_filter = Control.MOUSE_FILTER_PASS
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 4)
 	_items_box.add_child(grid)
@@ -176,10 +181,12 @@ func _add_section(title: String, save_cat: String, entries: Array, kind: String)
 
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
 		card.add_theme_stylebox_override("panel", card_sb)
 		grid.add_child(card)
 
 		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_theme_constant_override("separation", 6)
 		card.add_child(row)
 
@@ -191,17 +198,20 @@ func _add_section(title: String, save_cat: String, entries: Array, kind: String)
 		ico.custom_minimum_size = Vector2(24, 24)
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(ico)
 
 		# Center title + 1-line description
 		var text_v := VBoxContainer.new()
 		text_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text_v.alignment = BoxContainer.ALIGNMENT_CENTER
+		text_v.mouse_filter = Control.MOUSE_FILTER_PASS
 		text_v.add_theme_constant_override("separation", 1)
 		row.add_child(text_v)
 
 		var name_lbl := Label.new()
 		name_lbl.text = String(item["name"])
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_lbl.add_theme_font_size_override("font_size", 8)
 		name_lbl.add_theme_color_override("font_color", Color("#f0f4f8"))
 		text_v.add_child(name_lbl)
@@ -209,6 +219,7 @@ func _add_section(title: String, save_cat: String, entries: Array, kind: String)
 		var desc_lbl := Label.new()
 		desc_lbl.text = String(item["description"])
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		desc_lbl.add_theme_font_size_override("font_size", 6)
 		desc_lbl.add_theme_color_override("font_color", Color("#9fb0c2"))
 		text_v.add_child(desc_lbl)
@@ -216,6 +227,7 @@ func _add_section(title: String, save_cat: String, entries: Array, kind: String)
 		# Right action button
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(64, 22)
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.add_theme_font_size_override("font_size", 7)
 		if unlocked:
 			if kind == "gadget":

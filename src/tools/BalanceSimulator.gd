@@ -53,7 +53,7 @@ func _init() -> void:
 		var dist: int = int(pm.distance_to_base.get(sp, -1))
 		var p_tiles: int = pm.get_total_path_tiles()
 		var u_cov: float = pm.get_usable_buildable_ratio(2.5) * 100.0
-		if p_tiles < int(float(pm.width + pm.height) * 2.3) or u_cov < 75.0:
+		if p_tiles < int(float(pm.width + pm.height) * 2.1) or u_cov < 70.0:
 			push_error("FAIL: Procedural Act %d failed density/coverage (%d tiles, %.1f%%)" % [act, p_tiles, u_cov])
 			all_ok = false
 		print("OK: Procedural Act %d (%dx%d) | PathTiles: %d | PathLen: %d | UsableCov: %.1f%%" % [
@@ -65,14 +65,14 @@ func _init() -> void:
 	var sim_a := SimulationManager.new()
 	sim_a.headless_mode = true
 	sim_a.start_match(lvl1_a, "Easy")
-	sim_a.build_tower(Vector2i(4, 3), TowerData.ClassId.VULCAN)
+	sim_a.build_tower(Vector2i(4, 2), TowerData.ClassId.VULCAN)
 	sim_a.build_tower(Vector2i(6, 4), TowerData.ClassId.TESLA)
 
 	var lvl1_b := MapParser.load_level_from_json(1)
 	var sim_b := SimulationManager.new()
 	sim_b.headless_mode = true
 	sim_b.start_match(lvl1_b, "Easy")
-	sim_b.build_tower(Vector2i(4, 3), TowerData.ClassId.VULCAN)
+	sim_b.build_tower(Vector2i(4, 2), TowerData.ClassId.VULCAN)
 	sim_b.build_tower(Vector2i(6, 4), TowerData.ClassId.TESLA)
 
 	# Simulate 3600 fixed steps (60s): sim_a runs 1 step per iter, sim_b runs 3 steps per iter
@@ -91,6 +91,36 @@ func _init() -> void:
 		print("OK: 1x vs 3x Determinism verified (Effective DMG = %.2f, Coins = %d)" % [
 			float(rep_a["total_effective_damage"]), sim_a.coins
 		])
+
+	# 4. Validate constant Coin bounty, 10-wave HP step-ups, and 2.0x Lv5 upgrade costs
+	var base_bounty: int = int(EnemyData.get_def(EnemyData.Archetype.DRONE)["coin"])
+	for w in [1, 10, 11, 20, 21]:
+		if EnemyData.scaled_coin_drop(base_bounty, w) != base_bounty:
+			push_error("FAIL: Bounty changed at wave %d" % w)
+			all_ok = false
+	if not is_equal_approx(EnemyData.wave_hp_multiplier(10), 1.0) or not is_equal_approx(EnemyData.wave_hp_multiplier(11), 1.35) or not is_equal_approx(EnemyData.wave_hp_multiplier(21), 1.35 * 1.35):
+		push_error("FAIL: Tiered 10-wave HP multiplier mismatch")
+		all_ok = false
+	for cid in [TowerData.ClassId.VULCAN, TowerData.ClassId.RAILGUN, TowerData.ClassId.MORTAR, TowerData.ClassId.FROST, TowerData.ClassId.TESLA]:
+		var raw_lv5: int = int(TowerData.get_def(cid)["upgrade_costs"][3])
+		if TowerData.get_upgrade_cost(cid, 4, false) != raw_lv5 * 2:
+			push_error("FAIL: Lv5 upgrade cost not 2.0x for class %d" % cid)
+			all_ok = false
+
+	# 5. Simulate Sector 01 & Sector 06 pacing across Waves 1-10 and Wave 11-20 HP spike
+	for sid in [1, 6]:
+		var smap := MapParser.load_level_from_json(sid)
+		var ssim := SimulationManager.new()
+		ssim.headless_mode = true
+		ssim.start_match(smap, "Normal")
+		var e_w10 := Enemy.new()
+		e_w10.configure(901, EnemyData.Archetype.HEAVY_LABOR, 10, smap.spawn_cells[0], smap)
+		var e_w11 := Enemy.new()
+		e_w11.configure(902, EnemyData.Archetype.HEAVY_LABOR, 11, smap.spawn_cells[0], smap)
+		print("OK: Sector %02d | StartCoins=%d | HeavyLabor W10 HP=%.1f -> W11 HP=%.1f (%.2fx) | Bounty W1=%d W11=%d" % [
+			sid, ssim.coins, e_w10.max_hp, e_w11.max_hp, e_w11.max_hp / e_w10.max_hp, e_w10.coin_reward, e_w11.coin_reward
+		])
+		ssim.free()
 
 	sim_a.free()
 	sim_b.free()

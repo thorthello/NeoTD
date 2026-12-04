@@ -97,13 +97,14 @@ static func get_def(archetype: int) -> Dictionary:
 
 
 static func wave_hp_multiplier(wave_num: int) -> float:
-	var w: float = float(maxi(1, wave_num) - 1)
-	return 1.0 + 0.14 * w + 0.012 * w * w
+	# Tiered +35% HP step-up every 10 waves (1.0x for W1-10, 1.35x for W11-20, 1.35^2 for W21+).
+	var tier: int = int(floor(float(maxi(1, wave_num) - 1) / 10.0))
+	return pow(1.35, float(tier))
 
 
-static func scaled_coin_drop(base_coin: int, wave_num: int) -> int:
-	var mult: float = 1.0 + 0.04 * float(maxi(1, wave_num) - 1)
-	return int(round(float(base_coin) * mult))
+static func scaled_coin_drop(base_coin: int, _wave_num: int) -> int:
+	# Constant 1.0x kill bounty across all waves.
+	return base_coin
 
 
 static func wave_clear_bonus(wave_num: int) -> int:

@@ -63,7 +63,7 @@ var _rural_btn: Button = null
 
 var _codex_overlay: PanelContainer = null
 var _settings_overlay: SettingsModal = null
-var _credits_overlay: PanelContainer = null
+var _credits_overlay: Control = null
 
 
 func _ready() -> void:
@@ -566,7 +566,8 @@ func _on_procedural_pressed() -> void:
 func _build_codex_modal() -> void:
 	_codex_overlay = PanelContainer.new()
 	_codex_overlay.visible = false
-	_codex_overlay.set_anchors_preset(PRESET_FULL_RECT)
+	_codex_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_codex_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_codex_overlay)
 
 	var vbox := VBoxContainer.new()
@@ -670,23 +671,45 @@ func _build_settings_modal() -> void:
 
 
 func _build_credits_modal() -> void:
-	_credits_overlay = PanelContainer.new()
+	_credits_overlay = Control.new()
 	_credits_overlay.visible = false
+	_credits_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_credits_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_credits_overlay)
+
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	backdrop.color = Color(0.03, 0.05, 0.08, 0.78)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_credits_overlay.add_child(backdrop)
+
+	var safe_margin := MarginContainer.new()
+	safe_margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	safe_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_credits_overlay.add_child(safe_margin)
+	if get_viewport() != null:
+		SafeAreaHelper.apply_to_margin_container(safe_margin, get_viewport())
+
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe_margin.add_child(center)
+
+	var credits_panel := PanelContainer.new()
 	var modal_sb := StyleBoxFlat.new()
 	modal_sb.bg_color = Color("#131920")
 	modal_sb.border_color = Color("#e09f24")
 	modal_sb.set_border_width_all(2)
 	modal_sb.set_content_margin_all(12)
-	_credits_overlay.add_theme_stylebox_override("panel", modal_sb)
-	_credits_overlay.set_anchors_preset(PRESET_CENTER)
-	_credits_overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_credits_overlay.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_credits_overlay.custom_minimum_size = Vector2(420, 220)
-	add_child(_credits_overlay)
+	credits_panel.add_theme_stylebox_override("panel", modal_sb)
+	credits_panel.custom_minimum_size = Vector2(390, 210)
+	credits_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(credits_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 6)
-	_credits_overlay.add_child(vbox)
+	credits_panel.add_child(vbox)
 
 	var title_lbl := Label.new()
 	title_lbl.text = "NEOTD // TACTICAL MECHA DEFENSE"

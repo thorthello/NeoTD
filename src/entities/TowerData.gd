@@ -120,6 +120,9 @@ static func get_upgrade_cost(class_id: int, current_level: int, on_energy_core: 
 		return 0
 	var def: Dictionary = get_def(class_id)
 	var base_cost: int = int(def["upgrade_costs"][current_level - 1])
+	# Luxury Level 5 flagship upgrade: 2.0x cost for Lv.4 -> Lv.5 (including Lv.5B sidegrades).
+	if current_level == 4:
+		base_cost *= 2
 	# Energy Core terrain modifier: +25% Lv 4-5 upgrade cost.
 	if on_energy_core and current_level >= 3:
 		return int(round(float(base_cost) * 1.25))
