@@ -1,0 +1,278 @@
+# NeoTD - Tactical 2D Mecha Tower Defense
+# Copyright (C) 2026 NeoTD Contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+class_name HangarUI
+extends Control
+
+## Horizontal R&D Hangar UI: spends finite Data Core (DC) milestones on AI Chips,
+## Active Field Gadgets, Lv 5B Sidegrades, and Mode Mutators using 2-column iconic cards.
+
+signal back_requested
+
+const THEME_PATH: String = "res://assets/themes/neotd_theme.tres"
+const UI_ICONS_PATH: String = "res://assets/sprites/ui_icons.png"
+const ATLAS_PATH: String = "res://assets/sprites/neotd_atlas.png"
+
+var _dc_label: Label = null
+var _items_box: VBoxContainer = null
+var _defs: Dictionary = {}
+var _icons: Dictionary = {}
+
+
+func _ready() -> void:
+	var t: Theme = load(THEME_PATH)
+	if t != null:
+		theme = t
+	_load_defs()
+	_slice_icons()
+	_build_ui()
+	refresh()
+
+
+func _load_defs() -> void:
+	var file := FileAccess.open("res://data/game_defs.json", FileAccess.READ)
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) == TYPE_DICTIONARY:
+		_defs = parsed.get("hangar", {})
+
+
+func _slice_icons() -> void:
+	var ui_tex: Texture2D = load(UI_ICONS_PATH)
+	if ui_tex != null:
+		var names := ["crosshair", "urban", "rural", "dc", "mecha", "chip", "dice", "warning"]
+		for i in range(names.size()):
+			var at := AtlasTexture.new()
+			at.atlas = ui_tex
+			at.region = Rect2(i * 16, 0, 16, 16)
+			_icons[names[i]] = at
+
+	var atlas_tex: Texture2D = load(ATLAS_PATH)
+	if atlas_tex != null:
+		var atlas_img: Image = atlas_tex.get_image()
+		if atlas_img != null:
+			var ped_rect := Rect2i(0, 3 * 32, 32, 32)
+			var t_cols := {"vulcan": 1, "railgun": 2, "frost": 4}
+			for tk in t_cols.keys():
+				var comp := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+				comp.fill(Color(0, 0, 0, 0))
+				comp.blend_rect(atlas_img, ped_rect, Vector2i.ZERO)
+				comp.blend_rect(atlas_img, Rect2i(int(t_cols[tk]) * 32, 3 * 32, 32, 32), Vector2i.ZERO)
+				_icons["turret_%s" % tk] = ImageTexture.create_from_image(comp)
+
+
+func _build_ui() -> void:
+	set_anchors_preset(PRESET_FULL_RECT)
+
+	var bg := ColorRect.new()
+	bg.color = Color("#0d1117")
+	bg.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(bg)
+
+	var safe_mc := MarginContainer.new()
+	safe_mc.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(safe_mc)
+	SafeAreaHelper.apply_to_margin_container(safe_mc, get_viewport(), 4)
+	get_viewport().size_changed.connect(func() -> void: SafeAreaHelper.apply_to_margin_container(safe_mc, get_viewport(), 4))
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	safe_mc.add_child(vbox)
+
+	# Clean Header Bar
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	vbox.add_child(header)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "R&D HANGAR // TACTICAL UNLOCKS"
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.add_theme_font_size_override("font_size", 10)
+	title_lbl.add_theme_color_override("font_color", Color("#e09f24"))
+	header.add_child(title_lbl)
+
+	var dc_ico := TextureRect.new()
+	dc_ico.texture = _icons.get("dc")
+	dc_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	dc_ico.custom_minimum_size = Vector2(14, 14)
+	dc_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	header.add_child(dc_ico)
+
+	_dc_label = Label.new()
+	_dc_label.text = "0 DC"
+	_dc_label.add_theme_font_size_override("font_size", 9)
+	_dc_label.add_theme_color_override("font_color", Color("#00e5ff"))
+	header.add_child(_dc_label)
+
+	var back_btn := Button.new()
+	back_btn.text = "[ BACK ]"
+	back_btn.custom_minimum_size = Vector2(58, 20)
+	back_btn.add_theme_font_size_override("font_size", 8)
+	back_btn.pressed.connect(func() -> void: emit_signal("back_requested"))
+	header.add_child(back_btn)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(scroll)
+
+	_items_box = VBoxContainer.new()
+	_items_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_items_box.add_theme_constant_override("separation", 6)
+	scroll.add_child(_items_box)
+
+
+func refresh() -> void:
+	if _dc_label == null:
+		return
+	_dc_label.text = "%d DC" % SaveManager.get_data_cores()
+	for c in _items_box.get_children():
+		c.queue_free()
+
+	_add_section("TARGETING AI CHIPS", "unlocked_ai_chips", _defs.get("ai_chips", []), "ai")
+	_add_section("FIELD GADGETS (1 EQUIP / MATCH)", "unlocked_gadgets", _defs.get("gadgets", []), "gadget")
+	_add_section("LV 5B SIDEGRADES", "unlocked_sidegrades", _defs.get("sidegrades", []), "sidegrade")
+	_add_section("MODE MUTATORS", "unlocked_mutators", _defs.get("mutators", []), "mutator")
+
+
+func _add_section(title: String, save_cat: String, entries: Array, kind: String) -> void:
+	var lbl := Label.new()
+	lbl.text = title
+	lbl.add_theme_font_size_override("font_size", 8)
+	lbl.add_theme_color_override("font_color", Color("#e09f24"))
+	_items_box.add_child(lbl)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
+	_items_box.add_child(grid)
+
+	var card_sb := StyleBoxFlat.new()
+	card_sb.bg_color = Color("#161d26")
+	card_sb.border_color = Color("#2e3b4b")
+	card_sb.set_border_width_all(1)
+	card_sb.set_content_margin_all(6)
+
+	for item in entries:
+		var item_id: String = String(item["id"])
+		var cost: int = int(item["cost_dc"])
+		var unlocked: bool = SaveManager.is_unlocked(save_cat, item_id)
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", card_sb)
+		grid.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		card.add_child(row)
+
+		# Left 24x24/32x32 icon
+		var ico_tex: Texture2D = _resolve_item_icon(kind, item)
+		var ico := TextureRect.new()
+		ico.texture = ico_tex
+		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ico.custom_minimum_size = Vector2(24, 24)
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(ico)
+
+		# Center title + 1-line description
+		var text_v := VBoxContainer.new()
+		text_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_v.alignment = BoxContainer.ALIGNMENT_CENTER
+		text_v.add_theme_constant_override("separation", 1)
+		row.add_child(text_v)
+
+		var name_lbl := Label.new()
+		name_lbl.text = String(item["name"])
+		name_lbl.add_theme_font_size_override("font_size", 8)
+		name_lbl.add_theme_color_override("font_color", Color("#f0f4f8"))
+		text_v.add_child(name_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.text = String(item["description"])
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_font_size_override("font_size", 6)
+		desc_lbl.add_theme_color_override("font_color", Color("#9fb0c2"))
+		text_v.add_child(desc_lbl)
+
+		# Right action button
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(64, 22)
+		btn.add_theme_font_size_override("font_size", 7)
+		if unlocked:
+			if kind == "gadget":
+				var equipped: bool = (SaveManager.get_equipped_gadget() == item_id)
+				btn.text = "[ EQUIPPED ]" if equipped else "[ EQUIP ]"
+				btn.disabled = equipped
+				_style_action_btn(btn, Color("#38d973") if equipped else Color("#e09f24"))
+				btn.pressed.connect(func() -> void:
+					SaveManager.set_equipped_gadget(item_id)
+					refresh()
+				)
+			elif kind == "mutator":
+				var muts: Array = SaveManager.data.get("active_mutators", [])
+				var active_m: bool = muts.has(item_id)
+				btn.text = "[ ACTIVE ]" if active_m else "[ ENABLE ]"
+				_style_action_btn(btn, Color("#00e5ff") if active_m else Color("#2e3b4b"))
+				btn.pressed.connect(func() -> void:
+					if active_m:
+						muts.erase(item_id)
+					else:
+						muts.append(item_id)
+					SaveManager.data["active_mutators"] = muts
+					SaveManager.save_data()
+					refresh()
+				)
+			else:
+				btn.text = "UNLOCKED"
+				btn.disabled = true
+		else:
+			var can_afford: bool = SaveManager.get_data_cores() >= cost
+			btn.text = "UNLOCK [%d DC]" % cost
+			btn.disabled = not can_afford
+			if can_afford:
+				_style_action_btn(btn, Color("#e09f24"))
+			btn.pressed.connect(func() -> void:
+				SaveManager.purchase_unlock(save_cat, item_id, cost)
+				refresh()
+			)
+		row.add_child(btn)
+
+
+func _resolve_item_icon(kind: String, item: Dictionary) -> Texture2D:
+	if kind == "sidegrade":
+		var tw: String = String(item.get("tower", "vulcan"))
+		if _icons.has("turret_%s" % tw):
+			return _icons["turret_%s" % tw]
+	elif kind == "gadget":
+		return _icons.get("crosshair")
+	elif kind == "mutator":
+		return _icons.get("warning")
+	return _icons.get("chip")
+
+
+func _style_action_btn(btn: Button, border_col: Color) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#1e2733")
+	sb.border_color = border_col
+	sb.set_border_width_all(1)
+	sb.set_content_margin_all(3)
+	btn.add_theme_stylebox_override("normal", sb)

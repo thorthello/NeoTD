@@ -1,0 +1,11 @@
+# Godot 4 generated cache & exports
+.godot/
+build/
+*.translation
+
+# Local scratch & OS files
+Torrette_demo01.jpeg
+Torrette_demo01.jpeg.import
+*.log
+.DS_Store
+Thumbs.db

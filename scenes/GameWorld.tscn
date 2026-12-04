@@ -1,0 +1,22 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/ui/GameWorld.gd" id="1_gw"]
+[ext_resource type="Script" path="res://src/core/SimulationManager.gd" id="2_sim"]
+[ext_resource type="Script" path="res://src/camera/FreeCamera2D.gd" id="3_cam"]
+[ext_resource type="Script" path="res://src/ui/GameHUD.gd" id="4_hud"]
+[ext_resource type="Script" path="res://src/ui/CombatDebriefing.gd" id="5_debrief"]
+
+[node name="GameWorld" type="Node2D"]
+script = ExtResource("1_gw")
+
+[node name="SimulationManager" type="Node2D" parent="."]
+script = ExtResource("2_sim")
+
+[node name="FreeCamera2D" type="Camera2D" parent="."]
+script = ExtResource("3_cam")
+
+[node name="GameHUD" type="CanvasLayer" parent="."]
+script = ExtResource("4_hud")
+
+[node name="CombatDebriefing" type="CanvasLayer" parent="."]
+script = ExtResource("5_debrief")

@@ -1,0 +1,127 @@
+{
+  "economy": {
+    "starting_coins": 250,
+    "inter_wave_timer": 12.0,
+    "early_wave_max_bonus": 24,
+    "coin_drop_scale_per_wave": 0.04,
+    "wave_clear_base_bonus": 25,
+    "wave_clear_per_wave_bonus": 3
+  },
+  "hangar": {
+    "ai_chips": [
+      {
+        "id": "breaker",
+        "name": "BREAKER AI",
+        "cost_dc": 2,
+        "description": "Prioritizes shielded targets to strip energy barriers."
+      },
+      {
+        "id": "shatter",
+        "name": "SHATTER AI",
+        "cost_dc": 2,
+        "description": "Prioritizes highest-armor units for heavy anti-armor turrets."
+      },
+      {
+        "id": "cluster",
+        "name": "CLUSTER AI",
+        "cost_dc": 2,
+        "description": "Targets enemy centroids to maximize splash and chain coverage."
+      },
+      {
+        "id": "no_chill",
+        "name": "NO-CHILL AI",
+        "cost_dc": 2,
+        "description": "Targets only un-slowed enemies to prevent redundant Frost pulses."
+      }
+    ],
+    "gadgets": [
+      {
+        "id": "scanner",
+        "name": "STRUCTURAL SCANNER",
+        "cost_dc": 3,
+        "description": "1 charge: Reveals hidden wave telemetry and exposes +15% weakpoints for 8s."
+      },
+      {
+        "id": "portable_emp",
+        "name": "PORTABLE EMP",
+        "cost_dc": 3,
+        "description": "1 charge: Stuns all enemies on the battlefield for 2.5s and strips 25% shields."
+      },
+      {
+        "id": "overdrive",
+        "name": "TURRET OVERDRIVE",
+        "cost_dc": 3,
+        "description": "1 charge: Boosts all active turrets' fire rate by +50% for 6s."
+      },
+      {
+        "id": "scrap_converter",
+        "name": "SCRAP CONVERTER",
+        "cost_dc": 2,
+        "description": "1 charge: Demolishes a single turret for a 50% Coin refund."
+      }
+    ],
+    "sidegrades": [
+      {
+        "id": "vulcan_flak",
+        "tower": "vulcan",
+        "name": "VULCAN FLAK (5B)",
+        "cost_dc": 4,
+        "description": "Converts Lv5 Vulcan into flak bursts hitting up to 3 nearby targets."
+      },
+      {
+        "id": "railgun_seismic",
+        "tower": "railgun",
+        "name": "RAILGUN SEISMIC (5B)",
+        "cost_dc": 4,
+        "description": "Lv5 Railgun impact emits a 1.2-tile shockwave stunning enemies for 0.6s."
+      },
+      {
+        "id": "frost_permafrost",
+        "tower": "frost",
+        "name": "FROST PERMAFROST (5B)",
+        "cost_dc": 4,
+        "description": "Lv5 Frost applies permanent 20% brittle slow after initial pulse expires."
+      }
+    ],
+    "mutators": [
+      {
+        "id": "draft",
+        "name": "MUTATOR: DRAFT",
+        "cost_dc": 2,
+        "description": "Limits available turret roster to 3 randomly drafted classes per match."
+      },
+      {
+        "id": "blackout",
+        "name": "MUTATOR: BLACKOUT",
+        "cost_dc": 3,
+        "description": "Reduces global visibility; turrets rely on local sensor range illumination."
+      }
+    ],
+    "themes": [
+      {
+        "id": "patrol_orange",
+        "name": "THEME: PATROL-98",
+        "cost_dc": 0,
+        "primary": "#e88a24",
+        "accent": "#38d973",
+        "bg": "#151a1e"
+      },
+      {
+        "id": "eva_unit",
+        "name": "THEME: NERV-01",
+        "cost_dc": 2,
+        "primary": "#9c4dcc",
+        "accent": "#4ee44e",
+        "bg": "#14101c"
+      },
+      {
+        "id": "rx_tactical",
+        "name": "THEME: RX-78",
+        "cost_dc": 2,
+        "primary": "#3c78d8",
+        "accent": "#f1c232",
+        "bg": "#121722"
+      }
+    ]
+  }
+}

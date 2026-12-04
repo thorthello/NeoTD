@@ -1,0 +1,567 @@
+# NeoTD - Tactical 2D Mecha Tower Defense
+# Copyright (C) 2026 NeoTD Contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+class_name GameHUD
+extends CanvasLayer
+
+## Minimalist 1990s mecha-industrial HUD with:
+## - Octagonal Coin (C) indicator, Base HP, Wave counter, FPS/Throttle badge
+## - Tactical Pause [||], Speed Toggle [1x/2x/3x], [NEXT WAVE +C]
+## - Two-tap confirmation contextual dock for building and upgrading turrets
+
+signal exit_requested
+
+var sim: SimulationManager = null
+
+var _wave_label: Label = null
+var _hp_label: Label = null
+var _hp_bar_ctrl: Control = null
+var _coin_label: Label = null
+var _pause_btn: Button = null
+var _speed_btn: Button = null
+var _next_wave_btn: Button = null
+var _gadget_btn: Button = null
+var _dock_panel: PanelContainer = null
+var _dock_title: Label = null
+var _dock_buttons_box: HBoxContainer = null
+var _exit_btn: Button = null
+
+var _pending_action_key: String = ""
+var _pending_cell: Vector2i = Vector2i(-1, -1)
+var _pending_tower: Tower = null
+var _turret_icons: Dictionary = {}
+var _coin_icon_tex: Texture2D = null
+
+
+func _ready() -> void:
+	_build_turret_icons()
+	_build_ui()
+
+
+func bind_simulation(p_sim: SimulationManager) -> void:
+	sim = p_sim
+	if not sim.state_changed.is_connected(_refresh):
+		sim.state_changed.connect(_refresh)
+	if not sim.inter_wave_tick.is_connected(_on_inter_wave_tick):
+		sim.inter_wave_tick.connect(_on_inter_wave_tick)
+	if sim.throttler != null and not sim.throttler.fidelity_changed.is_connected(_on_fidelity_changed):
+		sim.throttler.fidelity_changed.connect(_on_fidelity_changed)
+	if not sim.tower_selected.is_connected(_on_tower_selected):
+		sim.tower_selected.connect(_on_tower_selected)
+	if not sim.tile_selected.is_connected(_on_tile_selected):
+		sim.tile_selected.connect(_on_tile_selected)
+	_refresh()
+
+
+func _on_inter_wave_tick(_seconds_left: int) -> void:
+	_refresh_wave_button()
+
+
+func _on_fidelity_changed(_new_level: int) -> void:
+	_refresh()
+
+
+func _build_turret_icons() -> void:
+	var atlas_tex: Texture2D = load("res://assets/sprites/neotd_atlas.png")
+	if atlas_tex == null:
+		return
+	var coin_at := AtlasTexture.new()
+	coin_at.atlas = atlas_tex
+	coin_at.region = Rect2(5 * 32, 2 * 32, 32, 32)
+	_coin_icon_tex = coin_at
+
+	var atlas_img: Image = atlas_tex.get_image()
+	if atlas_img == null:
+		return
+	var ped_rect := Rect2i(0, 3 * 32, 32, 32)
+
+	var col_map := {
+		TowerData.ClassId.VULCAN: 1,
+		TowerData.ClassId.RAILGUN: 2,
+		TowerData.ClassId.MORTAR: 3,
+		TowerData.ClassId.FROST: 4,
+		TowerData.ClassId.TESLA: 5,
+	}
+	for cid in col_map.keys():
+		var comp := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		comp.fill(Color(0, 0, 0, 0))
+		comp.blend_rect(atlas_img, ped_rect, Vector2i.ZERO)
+		var top_rect := Rect2i(int(col_map[cid]) * 32, 3 * 32, 32, 32)
+		comp.blend_rect(atlas_img, top_rect, Vector2i.ZERO)
+		_turret_icons[cid] = ImageTexture.create_from_image(comp)
+
+
+func _make_panel_style(border_col: Color = Color("#4a5868")) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#181e26")
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	return sb
+
+
+func _make_mecha_btn_style(bg_col: Color, border_col: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 2
+	sb.content_margin_right = 2
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	return sb
+
+
+func _style_mecha_button(btn: Button, border_col: Color = Color("#4a5a6e")) -> void:
+	btn.add_theme_stylebox_override("normal", _make_mecha_btn_style(Color("#19212c"), border_col))
+	btn.add_theme_stylebox_override("hover", _make_mecha_btn_style(Color("#253142"), Color("#e88a24")))
+	btn.add_theme_stylebox_override("pressed", _make_mecha_btn_style(Color("#3a2814"), Color("#ffd86b")))
+	btn.add_theme_stylebox_override("disabled", _make_mecha_btn_style(Color("#12171f"), Color("#2c3542")))
+
+
+func _draw_top_cockpit_bg(ctrl: Control) -> void:
+	var w: float = ctrl.size.x
+	var h: float = ctrl.size.y
+	# Main dark gunmetal cockpit bar
+	ctrl.draw_rect(Rect2(0, 0, w, h), Color("#0f141b"), true)
+	ctrl.draw_line(Vector2(0, h - 1.0), Vector2(w, h - 1.0), Color("#e88a24"), 1.0)
+	# Hazard corner ticks
+	ctrl.draw_rect(Rect2(0, 0, 3, h - 1), Color("#d99b1e"), true)
+	ctrl.draw_rect(Rect2(w - 3, 0, 3, h - 1), Color("#d99b1e"), true)
+	# Fixed pod frames: Wave (4..94), Base HP (98..206), Coin (210..280)
+	for pod in [
+		[Rect2(4, 3, 90, 20), Color("#e88a24")],
+		[Rect2(98, 2, 108, 22), Color("#4a5a6e")],
+		[Rect2(210, 3, 70, 20), Color("#d99b1e")],
+	]:
+		ctrl.draw_rect(pod[0], Color("#161d26"), true)
+		ctrl.draw_rect(pod[0], pod[1], false, 1.0)
+
+
+func _draw_segmented_hp(ctrl: Control) -> void:
+	var w: float = ctrl.size.x
+	var h: float = ctrl.size.y
+	ctrl.draw_rect(Rect2(0, 0, w, h), Color("#141920"), true)
+	ctrl.draw_rect(Rect2(0, 0, w, h), Color("#3a4654"), false, 1.0)
+	var ratio: float = 1.0
+	if sim != null and sim.max_base_hp > 0:
+		ratio = clampf(float(sim.base_hp) / float(sim.max_base_hp), 0.0, 1.0)
+	var segments: int = 10
+	var filled: int = int(ceil(ratio * float(segments)))
+	var seg_w: float = (w - 4.0 - float(segments - 1)) / float(segments)
+	for i in range(segments):
+		var sx: float = 2.0 + float(i) * (seg_w + 1.0)
+		var col: Color = Color("#e03c2d") if i < filled else Color("#242b35")
+		ctrl.draw_rect(Rect2(sx, 2.0, seg_w, h - 4.0), col, true)
+
+
+func _draw_coin_icon(ctrl: Control) -> void:
+	var c := Vector2(7, 7)
+	var r: float = 6.0
+	var pts := PackedVector2Array()
+	for i in range(8):
+		var ang: float = (float(i) + 0.5) * (TAU / 8.0)
+		pts.append(c + Vector2.from_angle(ang) * r)
+	ctrl.draw_colored_polygon(pts, Color("#d9921e"))
+	ctrl.draw_polyline(pts + PackedVector2Array([pts[0]]), Color("#ffe07d"), 1.0)
+	var font: Font = ThemeDB.fallback_font
+	ctrl.draw_string(font, Vector2(4.2, 10.2), "C", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#1a1205"))
+
+
+func _build_ui() -> void:
+	var root := MarginContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	SafeAreaHelper.apply_to_margin_container(root, get_viewport())
+	get_viewport().size_changed.connect(func() -> void: SafeAreaHelper.apply_to_margin_container(root, get_viewport()))
+
+	var ui_layer := Control.new()
+	ui_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(ui_layer)
+
+	# Top tactical mecha-industrial cockpit bar (fixed 480x26 layout)
+	var top_panel := Control.new()
+	ui_layer.add_child(top_panel)
+	top_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_panel.custom_minimum_size = Vector2(0, 26)
+	top_panel.offset_bottom = 26
+	top_panel.draw.connect(_draw_top_cockpit_bg.bind(top_panel))
+
+	# Slot 1: Wave Pod (x=4..94)
+	_wave_label = Label.new()
+	_wave_label.position = Vector2(6, 5)
+	_wave_label.size = Vector2(86, 16)
+	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wave_label.add_theme_font_size_override("font_size", 8)
+	_wave_label.add_theme_color_override("font_color", Color("#ffb84d"))
+	top_panel.add_child(_wave_label)
+
+	# Slot 2: Base HP Pod (x=98..206)
+	_hp_label = Label.new()
+	_hp_label.position = Vector2(100, 3)
+	_hp_label.size = Vector2(104, 10)
+	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hp_label.add_theme_font_size_override("font_size", 7)
+	_hp_label.add_theme_color_override("font_color", Color("#d8e2ef"))
+	top_panel.add_child(_hp_label)
+
+	_hp_bar_ctrl = Control.new()
+	_hp_bar_ctrl.position = Vector2(104, 14)
+	_hp_bar_ctrl.size = Vector2(96, 7)
+	_hp_bar_ctrl.draw.connect(_draw_segmented_hp.bind(_hp_bar_ctrl))
+	top_panel.add_child(_hp_bar_ctrl)
+
+	# Slot 3: Coin Pod (x=210..280)
+	var coin_icon := TextureRect.new()
+	coin_icon.position = Vector2(213, 6)
+	coin_icon.size = Vector2(14, 14)
+	coin_icon.texture = _coin_icon_tex
+	coin_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	coin_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top_panel.add_child(coin_icon)
+
+	_coin_label = Label.new()
+	_coin_label.position = Vector2(228, 6)
+	_coin_label.size = Vector2(49, 14)
+	_coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_coin_label.add_theme_font_size_override("font_size", 8)
+	_coin_label.add_theme_color_override("font_color", Color("#ffd86b"))
+	top_panel.add_child(_coin_label)
+
+	# Slot 4: Next Wave Button (x=284..372)
+	_next_wave_btn = Button.new()
+	_next_wave_btn.position = Vector2(284, 3)
+	_next_wave_btn.size = Vector2(88, 20)
+	_next_wave_btn.text = "NEXT +0C"
+	_next_wave_btn.add_theme_font_size_override("font_size", 7)
+	_style_mecha_button(_next_wave_btn, Color("#38d973"))
+	_next_wave_btn.pressed.connect(_on_next_wave_pressed)
+	top_panel.add_child(_next_wave_btn)
+
+	# Slot 5: Pause Button (x=375..397)
+	_pause_btn = Button.new()
+	_pause_btn.position = Vector2(375, 3)
+	_pause_btn.size = Vector2(22, 20)
+	_pause_btn.text = "||"
+	_pause_btn.add_theme_font_size_override("font_size", 8)
+	_style_mecha_button(_pause_btn, Color("#4a5a6e"))
+	_pause_btn.pressed.connect(_on_pause_pressed)
+	top_panel.add_child(_pause_btn)
+
+	# Slot 6: Speed Button (x=400..424)
+	_speed_btn = Button.new()
+	_speed_btn.position = Vector2(400, 3)
+	_speed_btn.size = Vector2(24, 20)
+	_speed_btn.text = "1x"
+	_speed_btn.add_theme_font_size_override("font_size", 8)
+	_style_mecha_button(_speed_btn, Color("#4a5a6e"))
+	_speed_btn.pressed.connect(_on_speed_pressed)
+	top_panel.add_child(_speed_btn)
+
+	# Slot 7: Gadget Button (x=427..447)
+	_gadget_btn = Button.new()
+	_gadget_btn.position = Vector2(427, 3)
+	_gadget_btn.size = Vector2(20, 20)
+	_gadget_btn.text = "G"
+	_gadget_btn.add_theme_font_size_override("font_size", 7)
+	_style_mecha_button(_gadget_btn, Color("#4aa8ff"))
+	_gadget_btn.pressed.connect(_on_gadget_pressed)
+	top_panel.add_child(_gadget_btn)
+
+	# Slot 8: Abort / Exit Button (x=450..476)
+	_exit_btn = Button.new()
+	_exit_btn.position = Vector2(450, 3)
+	_exit_btn.size = Vector2(26, 20)
+	_exit_btn.text = "ESC"
+	_exit_btn.add_theme_font_size_override("font_size", 7)
+	_style_mecha_button(_exit_btn, Color("#d93829"))
+	_exit_btn.pressed.connect(func() -> void: emit_signal("exit_requested"))
+	top_panel.add_child(_exit_btn)
+
+	# Bottom contextual two-tap dock
+	_dock_panel = PanelContainer.new()
+	_dock_panel.visible = false
+	_dock_panel.add_theme_stylebox_override("panel", _make_panel_style(Color("#e88a24")))
+	ui_layer.add_child(_dock_panel)
+	_dock_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_dock_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_dock_panel.custom_minimum_size = Vector2(0, 36)
+
+	var vbox := VBoxContainer.new()
+	_dock_panel.add_child(vbox)
+
+	_dock_title = Label.new()
+	_dock_title.add_theme_font_size_override("font_size", 8)
+	_dock_title.add_theme_color_override("font_color", Color("#ffd86b"))
+	vbox.add_child(_dock_title)
+
+	_dock_buttons_box = HBoxContainer.new()
+	_dock_buttons_box.add_theme_constant_override("separation", 4)
+	vbox.add_child(_dock_buttons_box)
+
+
+func _refresh() -> void:
+	if sim == null or _wave_label == null:
+		return
+	var thr_lvl: int = sim.throttler.throttle_level if sim.throttler != null else 0
+	var thr_tag: String = "" if thr_lvl == 0 else (" T%d" % thr_lvl)
+	_wave_label.text = "WAVE %d/%s%s" % [
+		sim.current_wave,
+		("INF" if sim.is_infinite else str(sim.total_waves)),
+		thr_tag,
+	]
+	_hp_label.text = "BASE HP: %d/%d" % [sim.base_hp, sim.max_base_hp]
+	_hp_bar_ctrl.queue_redraw()
+	_coin_label.text = "%d C" % sim.coins
+	_pause_btn.text = ">" if sim.is_paused else "||"
+	_speed_btn.text = "%dx" % sim.speed_multiplier
+	_gadget_btn.disabled = sim.equipped_gadget.is_empty() or sim.gadget_used
+	_refresh_wave_button()
+
+
+func _refresh_wave_button() -> void:
+	if sim == null or _next_wave_btn == null:
+		return
+	if sim.wave_in_progress:
+		_next_wave_btn.disabled = true
+		_next_wave_btn.text = "WAVE ACTIVE"
+	else:
+		_next_wave_btn.disabled = false
+		var bonus: int = int(round(clampf(sim.inter_wave_timer / SimulationManager.INTER_WAVE_DURATION, 0.0, 1.0) * 24.0))
+		_next_wave_btn.text = "NEXT WAVE +%dC (%ds)" % [bonus, int(ceil(sim.inter_wave_timer))]
+
+
+func _on_pause_pressed() -> void:
+	if sim == null:
+		return
+	sim.is_paused = not sim.is_paused
+	_refresh()
+
+
+func _on_speed_pressed() -> void:
+	if sim == null:
+		return
+	sim.speed_multiplier = (sim.speed_multiplier % 3) + 1
+	_refresh()
+
+
+func _on_next_wave_pressed() -> void:
+	if sim != null:
+		sim.launch_next_wave_early()
+
+
+func _on_gadget_pressed() -> void:
+	if sim != null:
+		sim.activate_gadget(sim.selected_tower)
+
+
+func _on_tile_selected(cell: Vector2i) -> void:
+	_pending_action_key = ""
+	_pending_cell = cell
+	_pending_tower = null
+	if sim != null:
+		sim.clear_build_preview()
+	for child in _dock_buttons_box.get_children():
+		child.queue_free()
+
+	if sim == null or not sim.map_data.is_buildable(cell):
+		_dock_panel.visible = false
+		return
+
+	_dock_panel.visible = true
+	var tile_type: int = sim.map_data.get_tile(cell)
+	var mod_tag: String = ""
+	if tile_type == MapData.TileType.ELEVATED:
+		mod_tag = " [ELEVATED +25% RNG]"
+	elif tile_type == MapData.TileType.ENERGY_CORE:
+		mod_tag = " [CORE +20% DMG / +25% LV4-5]"
+	_dock_title.text = "BUILD AT (%d,%d)%s — TAP TO PREVIEW RANGE, TAP AGAIN TO BUILD" % [cell.x, cell.y, mod_tag]
+
+	var accent_colors := {
+		TowerData.ClassId.VULCAN: Color("#00ff66"),
+		TowerData.ClassId.RAILGUN: Color("#00aaff"),
+		TowerData.ClassId.MORTAR: Color("#ff2a2a"),
+		TowerData.ClassId.FROST: Color("#ffffff"),
+		TowerData.ClassId.TESLA: Color("#b46cff"),
+	}
+
+	for cid in [
+		TowerData.ClassId.VULCAN,
+		TowerData.ClassId.RAILGUN,
+		TowerData.ClassId.MORTAR,
+		TowerData.ClassId.FROST,
+		TowerData.ClassId.TESLA,
+	]:
+		var def: Dictionary = TowerData.get_def(cid)
+		var cost: int = int(def["build_cost"])
+		var accent: Color = accent_colors.get(cid, Color("#4a5868"))
+
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(90, 26)
+		btn.disabled = sim.coins < cost
+		_style_mecha_button(btn, Color("#4a5868"))
+
+		var hbox := HBoxContainer.new()
+		hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_theme_constant_override("separation", 3)
+		btn.add_child(hbox)
+
+		var bar := ColorRect.new()
+		bar.color = accent
+		bar.custom_minimum_size = Vector2(2, 22)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(bar)
+
+		var icon_rect := TextureRect.new()
+		icon_rect.texture = _turret_icons.get(cid)
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.custom_minimum_size = Vector2(20, 20)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(icon_rect)
+
+		var text_vbox := VBoxContainer.new()
+		text_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		text_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_vbox.add_theme_constant_override("separation", -2)
+		hbox.add_child(text_vbox)
+
+		var name_lbl := Label.new()
+		name_lbl.text = String(def["name"]).to_upper()
+		name_lbl.add_theme_font_size_override("font_size", 7)
+		name_lbl.add_theme_color_override("font_color", Color("#e6edf3") if sim.coins >= cost else Color("#6b7685"))
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_vbox.add_child(name_lbl)
+
+		var cost_lbl := Label.new()
+		var base_cost_text := "%d C" % cost
+		cost_lbl.text = base_cost_text
+		cost_lbl.add_theme_font_size_override("font_size", 7)
+		cost_lbl.add_theme_color_override("font_color", Color("#ffd86b") if sim.coins >= cost else Color("#5c6470"))
+		cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_vbox.add_child(cost_lbl)
+
+		btn.set_meta("cost_lbl", cost_lbl)
+		btn.set_meta("base_cost_text", base_cost_text)
+		btn.set_meta("accent_col", accent)
+		btn.pressed.connect(_on_build_btn_pressed.bind(cid, btn))
+		_dock_buttons_box.add_child(btn)
+
+
+func _on_build_btn_pressed(class_id: int, btn: Button) -> void:
+	var key := "build_%d" % class_id
+	if _pending_action_key != key:
+		_pending_action_key = key
+		for child in _dock_buttons_box.get_children():
+			if child is Button and child.has_meta("cost_lbl"):
+				var cl: Label = child.get_meta("cost_lbl")
+				cl.text = String(child.get_meta("base_cost_text"))
+				cl.add_theme_color_override("font_color", Color("#ffd86b"))
+				_style_mecha_button(child, Color("#4a5868"))
+		if btn.has_meta("cost_lbl"):
+			var active_cl: Label = btn.get_meta("cost_lbl")
+			active_cl.text = "CONFIRM?"
+			active_cl.add_theme_color_override("font_color", Color("#00ff88"))
+			_style_mecha_button(btn, Color("#e09f24"))
+		if sim != null:
+			sim.set_build_preview(_pending_cell, class_id)
+		return
+	_pending_action_key = ""
+	if sim != null:
+		sim.clear_build_preview()
+		sim.build_tower(_pending_cell, class_id)
+
+
+func _on_tower_selected(t: Tower) -> void:
+	_pending_action_key = ""
+	_pending_tower = t
+	if sim != null:
+		sim.clear_build_preview()
+	for child in _dock_buttons_box.get_children():
+		child.queue_free()
+
+	if t == null:
+		_dock_panel.visible = false
+		return
+
+	_dock_panel.visible = true
+	_dock_title.text = "%s LV.%d | DMG %.0f | INV %dC — TAP TWICE TO UPGRADE" % [
+		t.class_name_str.to_upper(),
+		t.level,
+		t.total_damage_dealt,
+		t.total_invested,
+	]
+
+	if t.can_upgrade():
+		var cost: int = t.get_upgrade_cost()
+		var up_btn := Button.new()
+		up_btn.text = "UPGRADE LV.%d (%dC)" % [t.level + 1, cost]
+		up_btn.disabled = sim.coins < cost
+		up_btn.add_theme_font_size_override("font_size", 9)
+		up_btn.pressed.connect(_on_upgrade_btn_pressed.bind(false, up_btn))
+		_dock_buttons_box.add_child(up_btn)
+
+		var def: Dictionary = TowerData.get_def(t.class_id)
+		var sg_id: String = String(def.get("sidegrade_id", ""))
+		if t.level == 4 and not sg_id.is_empty() and SaveManager.is_unlocked("unlocked_sidegrades", sg_id):
+			var sg_btn := Button.new()
+			sg_btn.text = "5B: %s (%dC)" % [def["sidegrade_name"], cost]
+			sg_btn.disabled = sim.coins < cost
+			sg_btn.add_theme_font_size_override("font_size", 9)
+			sg_btn.pressed.connect(_on_upgrade_btn_pressed.bind(true, sg_btn))
+			_dock_buttons_box.add_child(sg_btn)
+
+	# AI Chip selector
+	var ai_btn := Button.new()
+	ai_btn.text = "AI: %s" % _ai_name(t.ai_chip)
+	ai_btn.add_theme_font_size_override("font_size", 9)
+	ai_btn.pressed.connect(func() -> void:
+		t.ai_chip = (t.ai_chip + 1) % 5
+		_on_tower_selected(t)
+	)
+	_dock_buttons_box.add_child(ai_btn)
+
+
+func _on_upgrade_btn_pressed(use_5b: bool, btn: Button) -> void:
+	var key := "upg_%s" % str(use_5b)
+	if _pending_action_key != key:
+		_pending_action_key = key
+		btn.text = "CONFIRM?"
+		return
+	_pending_action_key = ""
+	sim.upgrade_tower(_pending_tower, use_5b)
+
+
+func _ai_name(chip: int) -> String:
+	match chip:
+		Tower.AIChip.BREAKER:
+			return "BREAKER"
+		Tower.AIChip.SHATTER:
+			return "SHATTER"
+		Tower.AIChip.CLUSTER:
+			return "CLUSTER"
+		Tower.AIChip.NO_CHILL:
+			return "NO-CHILL"
+		_:
+			return "FIRST"
