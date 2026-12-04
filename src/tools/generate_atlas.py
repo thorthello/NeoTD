@@ -227,13 +227,34 @@ def build_atlas(out_path: Path) -> None:
     d.rectangle([cx - 5, cy - 4, cx - 3, cy + 4], fill=SLATE_DARK)
 
     # --- ROW 3: TURRET PEDESTAL & 5 TOP-DOWN TURRETS ---
-    # (0,3) TURRET_BASE
-    ox, oy = cell_origin(0, 3)
-    d.rectangle([ox + 3, oy + 3, ox + 28, oy + 28], fill=SLATE_BASE, outline=OUTLINE)
-    d.rectangle([ox + 4, oy + 4, ox + 27, oy + 27], outline=SLATE_LIGHT)
-    d.rectangle([ox + 4, oy + 24, ox + 8, oy + 27], fill=AMBER)
-    d.rectangle([ox + 23, oy + 24, ox + 27, oy + 27], fill=AMBER)
-    d.ellipse([ox + 7, oy + 7, ox + 24, oy + 24], fill=SLATE_DARK, outline=OUTLINE)
+    # (0,3) TURRET_BASE (Lv 1: White perimeter frame #e8eef5)
+    def draw_pedestal_frame(col_idx: int, row_idx: int, frame_col: tuple[int, int, int, int], is_5b: bool = False) -> None:
+        px, py = cell_origin(col_idx, row_idx)
+        # 1px dark outer outline (#0d1117) + 2px colored perimeter frame
+        d.rectangle([px + 1, py + 1, px + 30, py + 30], fill=SLATE_BASE, outline=OUTLINE)
+        d.rectangle([px + 2, py + 2, px + 29, py + 29], outline=frame_col)
+        d.rectangle([px + 3, py + 3, px + 28, py + 28], outline=frame_col)
+        d.rectangle([px + 4, py + 4, px + 27, py + 27], outline=OUTLINE)
+        if is_5b:
+            # High-contrast Cyan (#00e5ff) corner notches to distinguish Lv 5B from Lv 5A
+            cyan_notch = (0, 229, 255, 255)
+            for cx, cy, dx, dy in [
+                (px + 2, py + 2, 1, 1),
+                (px + 29, py + 2, -1, 1),
+                (px + 2, py + 29, 1, -1),
+                (px + 29, py + 29, -1, -1),
+            ]:
+                for step in range(4):
+                    d.point((cx + step * dx, cy), fill=cyan_notch)
+                    d.point((cx + step * dx, cy + dy), fill=cyan_notch)
+                    d.point((cx, cy + step * dy), fill=cyan_notch)
+                    d.point((cx + dx, cy + step * dy), fill=cyan_notch)
+                d.point((cx, cy), fill=(235, 252, 255, 255))
+        d.rectangle([px + 5, py + 23, px + 8, py + 26], fill=AMBER)
+        d.rectangle([px + 23, py + 23, px + 26, py + 26], fill=AMBER)
+        d.ellipse([px + 7, py + 7, px + 24, py + 24], fill=SLATE_DARK, outline=OUTLINE)
+
+    draw_pedestal_frame(0, 3, (232, 238, 245, 255))  # Lv 1: White (#e8eef5)
 
     # (1,3) VULCAN_TOP (Olive-drab + brass ammo + twin rotary barrels + glowing green LED)
     ox, oy = cell_origin(1, 3)
@@ -318,37 +339,12 @@ def build_atlas(out_path: Path) -> None:
     d.rectangle([ox + 16, oy + 49, ox + 46, oy + 59], fill=(92, 108, 128, 255), outline=OUTLINE)
     d.ellipse([ox + 24, oy + 22, ox + 42, oy + 40], fill=AMBER_BRIGHT, outline=OUTLINE)
 
-    # --- ROW 7: TURRET BASE RANK VARIANTS (Lv 2, Lv 3, Lv 4, Lv 5, Lv 5B) ---
-    def draw_pedestal(col_idx: int, trim_col: tuple[int, int, int, int] = SLATE_LIGHT) -> tuple[int, int]:
-        px, py = cell_origin(col_idx, 7)
-        d.rectangle([px + 3, py + 3, px + 28, py + 28], fill=SLATE_BASE, outline=OUTLINE)
-        d.rectangle([px + 4, py + 4, px + 27, py + 27], outline=trim_col)
-        d.rectangle([px + 4, py + 24, px + 8, py + 27], fill=AMBER)
-        d.rectangle([px + 23, py + 24, px + 27, py + 27], fill=AMBER)
-        d.ellipse([px + 7, py + 7, px + 24, py + 24], fill=SLATE_DARK, outline=OUTLINE)
-        return px, py
-
-    # (0,7) Lv 2: 1 bright Amber pip (4x2) in recessed bottom bar
-    # (1,7) Lv 3: 2 bright Amber pips (4x2, 1px dark gap)
-    # (2,7) Lv 4: 3 bright Amber pips (4x2, 1px dark gap)
-    for pip_count in [1, 2, 3]:
-        px, py = draw_pedestal(pip_count - 1)
-        bar_w = pip_count * 4 + (pip_count - 1) + 2
-        bx0 = px + 16 - bar_w // 2
-        d.rectangle([bx0, py + 25, bx0 + bar_w - 1, py + 29], fill=OUTLINE, outline=OUTLINE)
-        for p_i in range(pip_count):
-            ix0 = bx0 + 1 + p_i * 5
-            d.rectangle([ix0, py + 26, ix0 + 3, py + 27], fill=AMBER_BRIGHT)
-
-    # (3,7) Lv 5: Solid Gold/Amber metallic trim frame (#ffb703)
-    px, py = draw_pedestal(3, (255, 183, 3, 255))
-    d.rectangle([px + 2, py + 2, px + 29, py + 29], outline=(255, 183, 3, 255))
-    d.rectangle([px + 3, py + 3, px + 28, py + 28], outline=(255, 209, 102, 255))
-
-    # (4,7) Lv 5B: Solid Cyan metallic trim frame (#00e5ff)
-    px, py = draw_pedestal(4, (0, 229, 255, 255))
-    d.rectangle([px + 2, py + 2, px + 29, py + 29], outline=(0, 229, 255, 255))
-    d.rectangle([px + 3, py + 3, px + 28, py + 28], outline=(140, 245, 255, 255))
+    # --- ROW 7: TURRET BASE 5-TIER PERIMETER FRAMES (Lv 2, Lv 3, Lv 4, Lv 5, Lv 5B) ---
+    draw_pedestal_frame(0, 7, (56, 176, 0, 255))     # (0,7) Lv 2: Green (#38b000)
+    draw_pedestal_frame(1, 7, (255, 234, 0, 255))   # (1,7) Lv 3: Yellow (#ffea00)
+    draw_pedestal_frame(2, 7, (255, 123, 0, 255))   # (2,7) Lv 4: Orange (#ff7b00)
+    draw_pedestal_frame(3, 7, (255, 42, 42, 255))   # (3,7) Lv 5A: Red (#ff2a2a)
+    draw_pedestal_frame(4, 7, (255, 42, 42, 255), is_5b=True)  # (4,7) Lv 5B: Red + Cyan corner notches
 
     # --- ROW 8: REINFORCED LV 5 TURRET TOP SPRITES ---
     # (1,8) VULCAN LV5: heavier twin-barrel shroud + reinforced armor + green LED

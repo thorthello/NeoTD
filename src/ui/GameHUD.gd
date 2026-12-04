@@ -39,6 +39,10 @@ var _dock_panel: PanelContainer = null
 var _dock_title: Label = null
 var _dock_buttons_box: HBoxContainer = null
 var _exit_btn: Button = null
+var _set_btn: Button = null
+var _settings_modal: SettingsModal = null
+var _pre_settings_paused: bool = false
+var _pre_settings_speed: int = 1
 
 var _pending_action_key: String = ""
 var _pending_cell: Vector2i = Vector2i(-1, -1)
@@ -310,12 +314,13 @@ func _build_ui() -> void:
 	)
 	top_panel.add_child(_exit_btn)
 
-	# Bottom contextual two-tap dock
+	# Bottom contextual two-tap dock (leaves 52px on bottom-right for [ SET ])
 	_dock_panel = PanelContainer.new()
 	_dock_panel.visible = false
 	_dock_panel.add_theme_stylebox_override("panel", _make_panel_style(Color("#e88a24")))
 	ui_layer.add_child(_dock_panel)
 	_dock_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_dock_panel.offset_right = -52
 	_dock_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_dock_panel.custom_minimum_size = Vector2(0, 36)
 
@@ -330,6 +335,25 @@ func _build_ui() -> void:
 	_dock_buttons_box = HBoxContainer.new()
 	_dock_buttons_box.add_theme_constant_override("separation", 4)
 	vbox.add_child(_dock_buttons_box)
+
+	# Bottom-right tactical Settings button (always accessible across all dock states)
+	_set_btn = Button.new()
+	_set_btn.text = "[ SET ]"
+	_set_btn.tooltip_text = "Audio & Display Settings"
+	_set_btn.add_theme_font_size_override("font_size", 7)
+	_style_mecha_button(_set_btn, Color("#e09f24"))
+	_set_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_set_btn.offset_left = -48
+	_set_btn.offset_top = -28
+	_set_btn.offset_right = -4
+	_set_btn.offset_bottom = -4
+	_set_btn.pressed.connect(_on_settings_pressed)
+	ui_layer.add_child(_set_btn)
+
+	# Shared in-game Settings modal overlay (blocks map tap-through & auto-pauses)
+	_settings_modal = SettingsModal.new()
+	_settings_modal.closed.connect(_on_settings_closed)
+	add_child(_settings_modal)
 
 
 func _refresh() -> void:
@@ -379,6 +403,24 @@ func _on_speed_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 	sim.speed_multiplier = (sim.speed_multiplier % 3) + 1
 	_refresh()
+
+
+func _on_settings_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	if sim != null:
+		_pre_settings_paused = sim.is_paused
+		_pre_settings_speed = sim.speed_multiplier
+		sim.is_paused = true
+		_refresh()
+	if _settings_modal != null:
+		_settings_modal.open()
+
+
+func _on_settings_closed() -> void:
+	if sim != null:
+		sim.is_paused = _pre_settings_paused
+		sim.speed_multiplier = _pre_settings_speed
+		_refresh()
 
 
 func _on_next_wave_pressed() -> void:

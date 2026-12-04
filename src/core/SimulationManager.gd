@@ -953,17 +953,32 @@ func _draw() -> void:
 	var ts: float = float(MapData.TILE_SIZE)
 	var allow_idle: bool = (throttler == null or throttler.allow_idle_animations())
 
-	# 1. Selection cursor
+	# 1. Selection cursor (Bright Cyan #00e5ff with corner brackets to contrast with Lv2 Green perimeter)
 	if selected_cell.x >= 0:
 		var srect := Rect2(Vector2(selected_cell.x * ts, selected_cell.y * ts), Vector2(ts, ts))
-		var sel_col: Color = Color(0.25, 0.95, 0.45, 0.95) if (map_data.is_buildable(selected_cell) or tower_by_cell.has(selected_cell)) else Color(0.95, 0.25, 0.25, 0.85)
-		draw_rect(srect, sel_col, false, 1.5)
+		var valid_sel: bool = map_data.is_buildable(selected_cell) or tower_by_cell.has(selected_cell)
+		var sel_col: Color = Color(0.0, 0.898, 1.0, 0.98) if valid_sel else Color(0.95, 0.25, 0.25, 0.85)
+		draw_rect(srect, Color(sel_col.r, sel_col.g, sel_col.b, 0.35), false, 1.0)
+		var blen: float = 4.5
+		var x0: float = srect.position.x
+		var y0: float = srect.position.y
+		var x1: float = srect.end.x
+		var y1: float = srect.end.y
+		for corner in [
+			[Vector2(x0, y0), Vector2(1.0, 0.0), Vector2(0.0, 1.0)],
+			[Vector2(x1, y0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0)],
+			[Vector2(x0, y1), Vector2(1.0, 0.0), Vector2(0.0, -1.0)],
+			[Vector2(x1, y1), Vector2(-1.0, 0.0), Vector2(0.0, -1.0)],
+		]:
+			var c_pt: Vector2 = corner[0]
+			draw_line(c_pt, c_pt + corner[1] * blen, sel_col, 1.6)
+			draw_line(c_pt, c_pt + corner[2] * blen, sel_col, 1.6)
 
 	# 2. Napalm zones
 	for z in napalm_zones:
 		draw_circle(z["pos"], 14.0, Color(1.0, 0.38, 0.1, 0.35))
 
-	# 3. Dynamic turret overlays (Tesla crackling arcs, level pips, EMP, range rings)
+	# 3. Dynamic turret overlays (Tesla crackling arcs, EMP, range rings)
 	for t in towers:
 		var p: Vector2 = t.position
 		if t.class_id == TowerData.ClassId.TESLA and allow_idle:
@@ -978,7 +993,7 @@ func _draw() -> void:
 			draw_circle(p, 6.5, Color(0.95, 0.2, 0.35, 0.5))
 
 	if selected_tower != null:
-		draw_arc(selected_tower.position, selected_tower.get_range_px(), 0.0, TAU, 36, Color(0.35, 0.95, 0.55, 0.65), 1.0)
+		draw_arc(selected_tower.position, selected_tower.get_range_px(), 0.0, TAU, 36, Color(0.0, 0.898, 1.0, 0.65), 1.0)
 	elif preview_class_id >= 0 and preview_cell.x >= 0:
 		var p_center: Vector2 = map_data.cell_to_world_center(preview_cell)
 		var p_def: Dictionary = TowerData.get_def(preview_class_id)

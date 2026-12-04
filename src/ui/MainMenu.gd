@@ -62,7 +62,7 @@ var _urban_btn: Button = null
 var _rural_btn: Button = null
 
 var _codex_overlay: PanelContainer = null
-var _settings_overlay: PanelContainer = null
+var _settings_overlay: SettingsModal = null
 var _credits_overlay: PanelContainer = null
 
 
@@ -665,140 +665,8 @@ func _build_codex_modal() -> void:
 
 
 func _build_settings_modal() -> void:
-	_settings_overlay = PanelContainer.new()
-	_settings_overlay.visible = false
-	var modal_sb := StyleBoxFlat.new()
-	modal_sb.bg_color = Color("#131920")
-	modal_sb.border_color = Color("#e09f24")
-	modal_sb.set_border_width_all(2)
-	modal_sb.set_content_margin_all(10)
-	_settings_overlay.add_theme_stylebox_override("panel", modal_sb)
-	_settings_overlay.set_anchors_preset(PRESET_CENTER)
-	_settings_overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_settings_overlay.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_settings_overlay.custom_minimum_size = Vector2(310, 175)
+	_settings_overlay = SettingsModal.new()
 	add_child(_settings_overlay)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 5)
-	_settings_overlay.add_child(vbox)
-
-	var lbl := Label.new()
-	lbl.text = "TERMINAL SETTINGS // AUDIO & THEME"
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 10)
-	lbl.add_theme_color_override("font_color", Color("#e09f24"))
-	vbox.add_child(lbl)
-
-	# Sound Effects (SFX) Row
-	var sfx_row := HBoxContainer.new()
-	sfx_row.add_theme_constant_override("separation", 6)
-	vbox.add_child(sfx_row)
-
-	var sfx_lbl := Label.new()
-	sfx_lbl.text = "SFX"
-	sfx_lbl.custom_minimum_size = Vector2(36, 0)
-	sfx_lbl.add_theme_font_size_override("font_size", 8)
-	sfx_row.add_child(sfx_lbl)
-
-	var sfx_toggle := Button.new()
-	sfx_toggle.custom_minimum_size = Vector2(56, 20)
-	sfx_toggle.text = "[ ON ]" if AudioManager.sfx_enabled else "[ MUTED ]"
-	sfx_toggle.add_theme_font_size_override("font_size", 7)
-	sfx_row.add_child(sfx_toggle)
-
-	var sfx_slider := HSlider.new()
-	sfx_slider.min_value = 0.0
-	sfx_slider.max_value = 100.0
-	sfx_slider.step = 5.0
-	sfx_slider.value = round(AudioManager.sfx_volume * 100.0)
-	sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sfx_row.add_child(sfx_slider)
-
-	var sfx_pct := Label.new()
-	sfx_pct.custom_minimum_size = Vector2(32, 0)
-	sfx_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	sfx_pct.text = "%d%%" % int(sfx_slider.value)
-	sfx_pct.add_theme_font_size_override("font_size", 8)
-	sfx_row.add_child(sfx_pct)
-
-	sfx_toggle.pressed.connect(func() -> void:
-		AudioManager.set_sfx_enabled(not AudioManager.sfx_enabled)
-		sfx_toggle.text = "[ ON ]" if AudioManager.sfx_enabled else "[ MUTED ]"
-		AudioManager.play_sfx("ui_click")
-	)
-	sfx_slider.value_changed.connect(func(v: float) -> void:
-		sfx_pct.text = "%d%%" % int(v)
-		AudioManager.set_sfx_volume(v / 100.0)
-		AudioManager.play_sfx("ui_click")
-	)
-
-	# Retro Music (BGM) Row
-	var bgm_row := HBoxContainer.new()
-	bgm_row.add_theme_constant_override("separation", 6)
-	vbox.add_child(bgm_row)
-
-	var bgm_lbl := Label.new()
-	bgm_lbl.text = "BGM"
-	bgm_lbl.custom_minimum_size = Vector2(36, 0)
-	bgm_lbl.add_theme_font_size_override("font_size", 8)
-	bgm_row.add_child(bgm_lbl)
-
-	var bgm_toggle := Button.new()
-	bgm_toggle.custom_minimum_size = Vector2(56, 20)
-	bgm_toggle.text = "[ ON ]" if AudioManager.music_enabled else "[ MUTED ]"
-	bgm_toggle.add_theme_font_size_override("font_size", 7)
-	bgm_row.add_child(bgm_toggle)
-
-	var bgm_slider := HSlider.new()
-	bgm_slider.min_value = 0.0
-	bgm_slider.max_value = 100.0
-	bgm_slider.step = 5.0
-	bgm_slider.value = round(AudioManager.music_volume * 100.0)
-	bgm_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bgm_row.add_child(bgm_slider)
-
-	var bgm_pct := Label.new()
-	bgm_pct.custom_minimum_size = Vector2(32, 0)
-	bgm_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	bgm_pct.text = "%d%%" % int(bgm_slider.value)
-	bgm_pct.add_theme_font_size_override("font_size", 8)
-	bgm_row.add_child(bgm_pct)
-
-	bgm_toggle.pressed.connect(func() -> void:
-		AudioManager.set_music_enabled(not AudioManager.music_enabled)
-		bgm_toggle.text = "[ ON ]" if AudioManager.music_enabled else "[ MUTED ]"
-		AudioManager.play_sfx("ui_click")
-	)
-	bgm_slider.value_changed.connect(func(v: float) -> void:
-		bgm_pct.text = "%d%%" % int(v)
-		AudioManager.set_music_volume(v / 100.0)
-	)
-
-	var theme_row := HBoxContainer.new()
-	theme_row.add_theme_constant_override("separation", 4)
-	vbox.add_child(theme_row)
-	for t_id in ["patrol_orange", "eva_unit", "rx_tactical"]:
-		var btn := Button.new()
-		btn.text = t_id.to_upper()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 7)
-		btn.pressed.connect(func() -> void:
-			AudioManager.play_sfx("ui_click")
-			SaveManager.set_active_theme(t_id)
-		)
-		theme_row.add_child(btn)
-
-	var close_btn := Button.new()
-	close_btn.text = "[ CLOSE ]"
-	close_btn.custom_minimum_size = Vector2(0, 22)
-	close_btn.add_theme_font_size_override("font_size", 8)
-	_style_btn(close_btn, Color("#e09f24"), Color("#232d3b"), 1)
-	close_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
-		_settings_overlay.visible = false
-	)
-	vbox.add_child(close_btn)
 
 
 func _build_credits_modal() -> void:
@@ -899,7 +767,7 @@ func _open_codex() -> void:
 
 
 func _open_settings() -> void:
-	_settings_overlay.visible = true
+	_settings_overlay.open()
 
 
 func _open_credits() -> void:
