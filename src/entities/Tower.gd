@@ -113,6 +113,11 @@ func get_rof(target: Enemy = null, overdrive_active: bool = false) -> float:
 func get_range_px() -> float:
 	var def: Dictionary = TowerData.get_def(class_id)
 	var tiles: float = float(def["range"][level - 1])
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		var sm := (ml as SceneTree).root.get_node_or_null("SaveManager")
+		if sm != null and sm.has_method("get_range_multiplier"):
+			tiles *= float(sm.call("get_range_multiplier"))
 	if on_elevated:
 		tiles *= 1.25
 	return tiles * float(MapData.TILE_SIZE)

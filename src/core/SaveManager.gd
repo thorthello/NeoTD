@@ -21,6 +21,7 @@ extends Node
 
 const SAVE_PATH: String = "user://neotd_save.json"
 const SAVE_VERSION: int = 1
+const MAX_RANGE_BOOST_TIER: int = 5
 
 var data: Dictionary = {
 	"save_version": SAVE_VERSION,
@@ -34,6 +35,7 @@ var data: Dictionary = {
 	"active_theme": "patrol_orange",
 	"active_mutators": [],
 	"completed_milestones": {},
+	"range_boost_tier": 0,
 }
 
 
@@ -67,6 +69,13 @@ func save_data() -> void:
 
 func get_data_cores() -> int:
 	return int(data.get("data_cores", 0))
+
+
+func add_data_cores(amount: int) -> void:
+	if amount <= 0:
+		return
+	data["data_cores"] = get_data_cores() + amount
+	save_data()
 
 
 func award_milestone(milestone_key: String, dc_reward: int) -> bool:
@@ -105,6 +114,24 @@ func set_equipped_gadget(gadget_id: String) -> void:
 
 func get_equipped_gadget() -> String:
 	return String(data.get("equipped_gadget", ""))
+
+
+func get_range_boost_tier() -> int:
+	return clampi(int(data.get("range_boost_tier", 0)), 0, MAX_RANGE_BOOST_TIER)
+
+
+func get_range_multiplier() -> float:
+	return 1.0 + 0.05 * float(get_range_boost_tier())
+
+
+func purchase_range_tier(cost_dc: int) -> bool:
+	var tier: int = get_range_boost_tier()
+	if tier >= MAX_RANGE_BOOST_TIER or get_data_cores() < cost_dc:
+		return false
+	data["data_cores"] = get_data_cores() - cost_dc
+	data["range_boost_tier"] = tier + 1
+	save_data()
+	return true
 
 
 func set_active_theme(theme_id: String) -> void:

@@ -33,6 +33,7 @@ var _coin_label: Label = null
 var _pause_btn: Button = null
 var _speed_btn: Button = null
 var _next_wave_btn: Button = null
+var _auto_wave_btn: Button = null
 var _gadget_btn: Button = null
 var _mute_btn: Button = null
 var _dock_panel: PanelContainer = null
@@ -43,6 +44,9 @@ var _set_btn: Button = null
 var _settings_modal: SettingsModal = null
 var _pre_settings_paused: bool = false
 var _pre_settings_speed: int = 1
+var _exit_confirm_modal: Control = null
+var _pre_exit_paused: bool = false
+var _pre_exit_speed: int = 1
 
 var _pending_action_key: String = ""
 var _pending_cell: Vector2i = Vector2i(-1, -1)
@@ -216,10 +220,7 @@ func _build_ui() -> void:
 	_exit_btn.text = "ESC"
 	_exit_btn.add_theme_font_size_override("font_size", 6)
 	_style_mecha_button(_exit_btn, Color("#d93829"))
-	_exit_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
-		emit_signal("exit_requested")
-	)
+	_exit_btn.pressed.connect(_on_exit_pressed)
 	top_panel.add_child(_exit_btn)
 
 	# Slot 2: Wave Pod (x=28..114)
@@ -304,15 +305,29 @@ func _build_ui() -> void:
 	_mute_btn.pressed.connect(_on_mute_pressed)
 	top_panel.add_child(_mute_btn)
 
-	# Slot 9: Next Wave Button anchored to far right edge for thumb reachability
+	# Slot 9a: Auto-Wave Toggle Button (anchored top-right beside Next Wave)
+	_auto_wave_btn = Button.new()
+	_auto_wave_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_auto_wave_btn.offset_left = -88
+	_auto_wave_btn.offset_top = 3
+	_auto_wave_btn.offset_right = -64
+	_auto_wave_btn.offset_bottom = 23
+	_auto_wave_btn.text = "AUTO"
+	_auto_wave_btn.tooltip_text = "Auto-Call Next Wave (Full Early Bonus)"
+	_auto_wave_btn.add_theme_font_size_override("font_size", 6)
+	_style_mecha_button(_auto_wave_btn, Color("#4a5a6e"))
+	_auto_wave_btn.pressed.connect(_on_auto_wave_pressed)
+	top_panel.add_child(_auto_wave_btn)
+
+	# Slot 9b: Next Wave Button anchored to far right edge for thumb reachability
 	_next_wave_btn = Button.new()
 	_next_wave_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_next_wave_btn.offset_left = -88
+	_next_wave_btn.offset_left = -62
 	_next_wave_btn.offset_top = 3
 	_next_wave_btn.offset_right = -4
 	_next_wave_btn.offset_bottom = 23
 	_next_wave_btn.text = "NEXT +0C"
-	_next_wave_btn.add_theme_font_size_override("font_size", 7)
+	_next_wave_btn.add_theme_font_size_override("font_size", 6)
 	_style_mecha_button(_next_wave_btn, Color("#38d973"))
 	_next_wave_btn.pressed.connect(_on_next_wave_pressed)
 	top_panel.add_child(_next_wave_btn)
@@ -323,6 +338,8 @@ func _build_ui() -> void:
 	_dock_panel.add_theme_stylebox_override("panel", _make_panel_style(Color("#e88a24")))
 	ui_layer.add_child(_dock_panel)
 	_dock_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_dock_panel.offset_top = -48
+	_dock_panel.offset_bottom = 0
 	_dock_panel.offset_right = -52
 	_dock_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_dock_panel.custom_minimum_size = Vector2(0, 36)
@@ -358,6 +375,9 @@ func _build_ui() -> void:
 	_settings_modal.closed.connect(_on_settings_closed)
 	add_child(_settings_modal)
 
+	# Exit confirmation modal overlay (blocks map tap-through & auto-pauses)
+	_build_exit_confirm_modal()
+
 
 func _refresh() -> void:
 	if sim == null or _wave_label == null:
@@ -383,13 +403,16 @@ func _refresh() -> void:
 func _refresh_wave_button() -> void:
 	if sim == null or _next_wave_btn == null:
 		return
+	if _auto_wave_btn != null:
+		_auto_wave_btn.text = "AUTO*" if sim.auto_next_wave else "AUTO"
+		_style_mecha_button(_auto_wave_btn, Color("#00e5ff") if sim.auto_next_wave else Color("#4a5a6e"))
 	if sim.wave_in_progress:
 		_next_wave_btn.disabled = true
-		_next_wave_btn.text = "WAVE ACTIVE"
+		_next_wave_btn.text = "AUTO RUN" if sim.auto_next_wave else "ACTIVE"
 	else:
 		_next_wave_btn.disabled = false
-		var bonus: int = int(round(clampf(sim.inter_wave_timer / SimulationManager.INTER_WAVE_DURATION, 0.0, 1.0) * 24.0))
-		_next_wave_btn.text = "NEXT WAVE +%dC (%ds)" % [bonus, int(ceil(sim.inter_wave_timer))]
+		var bonus: int = int(round(clampf(sim.inter_wave_timer / SimulationManager.INTER_WAVE_DURATION, 0.0, 1.0) * 15.0))
+		_next_wave_btn.text = "NEXT +%dC %ds" % [bonus, int(ceil(sim.inter_wave_timer))]
 
 
 func _on_pause_pressed() -> void:
@@ -426,10 +449,120 @@ func _on_settings_closed() -> void:
 		_refresh()
 
 
+func _build_exit_confirm_modal() -> void:
+	_exit_confirm_modal = Control.new()
+	_exit_confirm_modal.visible = false
+	_exit_confirm_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_exit_confirm_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_exit_confirm_modal)
+
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.03, 0.05, 0.08, 0.78)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_exit_confirm_modal.add_child(backdrop)
+
+	var safe_margin := MarginContainer.new()
+	safe_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	safe_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_exit_confirm_modal.add_child(safe_margin)
+	if get_viewport() != null:
+		SafeAreaHelper.apply_to_margin_container(safe_margin, get_viewport())
+
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe_margin.add_child(center)
+
+	var panel := PanelContainer.new()
+	var modal_sb := StyleBoxFlat.new()
+	modal_sb.bg_color = Color("#131920")
+	modal_sb.border_color = Color("#d93829")
+	modal_sb.set_border_width_all(2)
+	modal_sb.set_content_margin_all(10)
+	panel.add_theme_stylebox_override("panel", modal_sb)
+	panel.custom_minimum_size = Vector2(260, 105)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	panel.add_child(vbox)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "ABORT MISSION?"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 11)
+	title_lbl.add_theme_color_override("font_color", Color("#ff4d4d"))
+	vbox.add_child(title_lbl)
+
+	var msg_lbl := Label.new()
+	msg_lbl.text = "Exit current battle and return to main terminal?"
+	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg_lbl.add_theme_font_size_override("font_size", 8)
+	msg_lbl.add_theme_color_override("font_color", Color("#d8e2ef"))
+	vbox.add_child(msg_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(btn_row)
+
+	var yes_btn := Button.new()
+	yes_btn.text = "[ YES ]"
+	yes_btn.custom_minimum_size = Vector2(84, 24)
+	yes_btn.add_theme_font_size_override("font_size", 9)
+	_style_mecha_button(yes_btn, Color("#d93829"))
+	yes_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		_exit_confirm_modal.visible = false
+		emit_signal("exit_requested")
+	)
+	btn_row.add_child(yes_btn)
+
+	var no_btn := Button.new()
+	no_btn.text = "[ NO ]"
+	no_btn.custom_minimum_size = Vector2(84, 24)
+	no_btn.add_theme_font_size_override("font_size", 9)
+	_style_mecha_button(no_btn, Color("#e09f24"))
+	no_btn.pressed.connect(_on_exit_cancelled)
+	btn_row.add_child(no_btn)
+
+
+func _on_exit_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	if sim != null:
+		_pre_exit_paused = sim.is_paused
+		_pre_exit_speed = sim.speed_multiplier
+		sim.is_paused = true
+		_refresh()
+	if _exit_confirm_modal != null:
+		_exit_confirm_modal.visible = true
+
+
+func _on_exit_cancelled() -> void:
+	AudioManager.play_sfx("ui_click")
+	if _exit_confirm_modal != null:
+		_exit_confirm_modal.visible = false
+	if sim != null:
+		sim.is_paused = _pre_exit_paused
+		sim.speed_multiplier = _pre_exit_speed
+		_refresh()
+
+
 func _on_next_wave_pressed() -> void:
 	if sim != null:
 		AudioManager.play_sfx("ui_click")
 		sim.launch_next_wave_early()
+
+
+func _on_auto_wave_pressed() -> void:
+	if sim != null:
+		AudioManager.play_sfx("ui_click")
+		sim.set_auto_next_wave(not sim.auto_next_wave)
+		_refresh()
 
 
 func _on_gadget_pressed() -> void:
@@ -487,7 +620,8 @@ func _on_tile_selected(cell: Vector2i) -> void:
 		var accent: Color = accent_colors.get(cid, Color("#4a5868"))
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(90, 26)
+		btn.custom_minimum_size = Vector2(72, 26)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.disabled = sim.coins < cost
 		_style_mecha_button(btn, Color("#4a5868"))
 
@@ -614,6 +748,16 @@ func _on_tower_selected(t: Tower) -> void:
 	)
 	_dock_buttons_box.add_child(ai_btn)
 
+	# Sell button (60% of Lv.1 build cost, two-tap confirmation)
+	var lv1_cost: int = int(TowerData.get_def(t.class_id)["build_cost"])
+	var sell_refund: int = int(round(float(lv1_cost) * 0.60))
+	var sell_btn := Button.new()
+	sell_btn.text = "SELL (+%dC)" % sell_refund
+	sell_btn.add_theme_font_size_override("font_size", 9)
+	_style_mecha_button(sell_btn, Color("#d93829"))
+	sell_btn.pressed.connect(_on_sell_btn_pressed.bind(sell_btn))
+	_dock_buttons_box.add_child(sell_btn)
+
 
 func _on_upgrade_btn_pressed(use_5b: bool, btn: Button) -> void:
 	var key := "upg_%s" % str(use_5b)
@@ -623,6 +767,16 @@ func _on_upgrade_btn_pressed(use_5b: bool, btn: Button) -> void:
 		return
 	_pending_action_key = ""
 	sim.upgrade_tower(_pending_tower, use_5b)
+
+
+func _on_sell_btn_pressed(btn: Button) -> void:
+	if _pending_action_key != "sell":
+		_pending_action_key = "sell"
+		btn.text = "CONFIRM SELL?"
+		return
+	_pending_action_key = ""
+	if sim != null and _pending_tower != null:
+		sim.sell_tower(_pending_tower)
 
 
 func _ai_name(chip: int) -> String:

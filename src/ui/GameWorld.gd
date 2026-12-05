@@ -59,14 +59,16 @@ func _on_tile_tapped(world_pos: Vector2) -> void:
 
 
 func _on_match_ended(report: Dictionary) -> void:
-	if bool(report.get("victory", false)) and sim.map_data != null:
-		var dc: int = 1
+	if bool(report.get("victory", false)) and sim.map_data != null and not sim.is_infinite:
+		var dc: int = 2
 		if sim.difficulty == "Normal":
-			dc = 2
+			dc = 4
 		elif sim.difficulty == "Hard":
-			dc = 3
-		SaveManager.award_milestone("lvl_%d_%s" % [sim.map_data.id, sim.difficulty], dc)
+			dc = 6
 		if sim.base_hp == sim.max_base_hp:
-			SaveManager.award_milestone("lvl_%d_fullhp" % sim.map_data.id, 1)
+			dc += 1
+		SaveManager.add_data_cores(dc)
+		# One-time first-clear milestone bonus (+2 DC) per sector/difficulty
+		SaveManager.award_milestone("lvl_%d_%s" % [sim.map_data.id, sim.difficulty], 2)
 	hud.visible = false
 	debrief.show_report(report)

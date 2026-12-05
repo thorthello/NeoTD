@@ -38,6 +38,7 @@ var telemetry: TelemetryTracker = TelemetryTracker.new()
 
 var is_paused: bool = false
 var speed_multiplier: int = 1
+var auto_next_wave: bool = false
 var match_active: bool = false
 var headless_mode: bool = false
 
@@ -233,6 +234,7 @@ func start_match(p_map: MapData, p_difficulty: String = "Normal", p_gadget: Stri
 	wave_in_progress = false
 	is_paused = false
 	speed_multiplier = 1
+	auto_next_wave = false
 	match_active = true
 	equipped_gadget = p_gadget
 	gadget_used = false
@@ -315,6 +317,17 @@ func step_simulation(dt: float) -> void:
 			_finish_match(true)
 			return
 		inter_wave_timer = INTER_WAVE_DURATION
+		if auto_next_wave:
+			launch_next_wave_early()
+		else:
+			emit_signal("state_changed")
+
+
+func set_auto_next_wave(enabled: bool) -> void:
+	auto_next_wave = enabled
+	if auto_next_wave and match_active and not wave_in_progress:
+		launch_next_wave_early()
+	else:
 		emit_signal("state_changed")
 
 
@@ -322,7 +335,7 @@ func launch_next_wave_early() -> int:
 	if not match_active or wave_in_progress:
 		return 0
 	var ratio: float = clampf(inter_wave_timer / INTER_WAVE_DURATION, 0.0, 1.0)
-	var early_bonus: int = int(round(ratio * 24.0))
+	var early_bonus: int = int(round(ratio * 15.0))
 	if early_bonus > 0:
 		coins += early_bonus
 		telemetry.coins_earned_early_wave += early_bonus
@@ -342,7 +355,7 @@ func _start_next_wave() -> void:
 
 func _build_wave_composition(wave_num: int) -> Array[Dictionary]:
 	var q: Array[Dictionary] = []
-	var count_base: int = 6 + wave_num * 2
+	var count_base: int = 6 + int(float(wave_num) * 1.4)
 	var interval: float = maxf(0.28, 0.85 - float(wave_num) * 0.02)
 
 	for i in range(count_base):
@@ -884,21 +897,40 @@ func activate_gadget(target_tower: Tower = null) -> bool:
 			var refund: int = int(round(float(target_tower.total_invested) * 0.5))
 			coins += refund
 			telemetry.coins_earned_scrap += refund
-			map_data.occupied_tiles.erase(target_tower.cell)
-			tower_by_cell.erase(target_tower.cell)
-			_tower_by_id.erase(target_tower.id)
-			if target_tower.base_sprite != null:
-				target_tower.base_sprite.queue_free()
-			if target_tower.top_sprite != null:
-				target_tower.top_sprite.queue_free()
-			towers.erase(target_tower)
-			if selected_tower == target_tower:
-				selected_tower = null
+			_remove_tower(target_tower)
 		_:
 			return false
 	gadget_used = true
 	emit_signal("state_changed")
 	return true
+
+
+func sell_tower(t: Tower) -> int:
+	if t == null:
+		return 0
+	var lv1_cost: int = int(TowerData.get_def(t.class_id)["build_cost"])
+	var refund: int = int(round(float(lv1_cost) * 0.60))
+	coins += refund
+	telemetry.coins_earned_scrap += refund
+	_remove_tower(t)
+	selected_cell = Vector2i(-1, -1)
+	_play_sfx("ui_click")
+	emit_signal("state_changed")
+	emit_signal("tower_selected", null)
+	return refund
+
+
+func _remove_tower(t: Tower) -> void:
+	map_data.occupied_tiles.erase(t.cell)
+	tower_by_cell.erase(t.cell)
+	_tower_by_id.erase(t.id)
+	if t.base_sprite != null:
+		t.base_sprite.queue_free()
+	if t.top_sprite != null:
+		t.top_sprite.queue_free()
+	towers.erase(t)
+	if selected_tower == t:
+		selected_tower = null
 
 
 # --- VFX & Procedural Pixel-Art Rendering ---
@@ -998,6 +1030,9 @@ func _draw() -> void:
 		var p_center: Vector2 = map_data.cell_to_world_center(preview_cell)
 		var p_def: Dictionary = TowerData.get_def(preview_class_id)
 		var r_tiles: float = float(p_def["range"][0])
+		var sm := get_node_or_null("/root/SaveManager")
+		if sm != null and sm.has_method("get_range_multiplier"):
+			r_tiles *= float(sm.call("get_range_multiplier"))
 		if map_data.get_tile(preview_cell) == MapData.TileType.ELEVATED:
 			r_tiles *= 1.25
 		var r_px: float = r_tiles * ts

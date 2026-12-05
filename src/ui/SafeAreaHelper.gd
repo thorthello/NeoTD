@@ -23,7 +23,7 @@ extends RefCounted
 
 static func get_viewport_margins(viewport: Viewport) -> Dictionary:
 	var result := {"left": 0, "top": 0, "right": 0, "bottom": 0}
-	if viewport == null:
+	if viewport == null or not OS.has_feature("mobile"):
 		return result
 	var screen_size: Vector2i = DisplayServer.screen_get_size()
 	var safe_rect: Rect2i = DisplayServer.get_display_safe_area()

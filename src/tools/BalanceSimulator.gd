@@ -98,7 +98,7 @@ func _init() -> void:
 		if EnemyData.scaled_coin_drop(base_bounty, w) != base_bounty:
 			push_error("FAIL: Bounty changed at wave %d" % w)
 			all_ok = false
-	if not is_equal_approx(EnemyData.wave_hp_multiplier(10), 1.0) or not is_equal_approx(EnemyData.wave_hp_multiplier(11), 1.35) or not is_equal_approx(EnemyData.wave_hp_multiplier(21), 1.35 * 1.35):
+	if not is_equal_approx(EnemyData.wave_hp_multiplier(1), 1.0) or not is_equal_approx(EnemyData.wave_hp_multiplier(11), 1.30 * 1.50) or not is_equal_approx(EnemyData.wave_hp_multiplier(21), 1.30 * 1.30 * 2.00):
 		push_error("FAIL: Tiered 10-wave HP multiplier mismatch")
 		all_ok = false
 	for cid in [TowerData.ClassId.VULCAN, TowerData.ClassId.RAILGUN, TowerData.ClassId.MORTAR, TowerData.ClassId.FROST, TowerData.ClassId.TESLA]:

@@ -146,10 +146,100 @@ func refresh() -> void:
 	for c in _items_box.get_children():
 		c.queue_free()
 
+	_add_range_section()
 	_add_section("TARGETING AI CHIPS", "unlocked_ai_chips", _defs.get("ai_chips", []), "ai")
 	_add_section("FIELD GADGETS (1 EQUIP / MATCH)", "unlocked_gadgets", _defs.get("gadgets", []), "gadget")
 	_add_section("LV 5B SIDEGRADES", "unlocked_sidegrades", _defs.get("sidegrades", []), "sidegrade")
 	_add_section("MODE MUTATORS", "unlocked_mutators", _defs.get("mutators", []), "mutator")
+
+
+func _add_range_section() -> void:
+	var lbl := Label.new()
+	lbl.text = "TURRET RANGE CALIBRATION (+5% / TIER, MAX 5)"
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 8)
+	lbl.add_theme_color_override("font_color", Color("#e09f24"))
+	_items_box.add_child(lbl)
+
+	var tier: int = SaveManager.get_range_boost_tier()
+	var max_tier: int = SaveManager.MAX_RANGE_BOOST_TIER
+	var tiers_arr: Array = _defs.get("range_upgrades", [])
+	var next_cost: int = 0
+	var is_maxed: bool = (tier >= max_tier)
+	if not is_maxed and tier < tiers_arr.size():
+		next_cost = int(tiers_arr[tier]["cost_dc"])
+
+	var card_sb := StyleBoxFlat.new()
+	card_sb.bg_color = Color("#161d26")
+	card_sb.border_color = Color("#00e5ff") if tier > 0 else Color("#2e3b4b")
+	card_sb.set_border_width_all(1)
+	card_sb.set_content_margin_all(6)
+
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.add_theme_stylebox_override("panel", card_sb)
+	_items_box.add_child(card)
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation", 6)
+	card.add_child(row)
+
+	var ico := TextureRect.new()
+	ico.texture = _icons.get("chip")
+	ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ico.custom_minimum_size = Vector2(24, 24)
+	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(ico)
+
+	var text_v := VBoxContainer.new()
+	text_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_v.mouse_filter = Control.MOUSE_FILTER_PASS
+	text_v.add_theme_constant_override("separation", 2)
+	row.add_child(text_v)
+
+	var name_lbl := Label.new()
+	name_lbl.text = "RANGE AMPLIFIER  [ TIER %d / %d  |  +%d%% ]" % [tier, max_tier, tier * 5]
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_lbl.add_theme_font_size_override("font_size", 8)
+	name_lbl.add_theme_color_override("font_color", Color("#f0f4f8"))
+	text_v.add_child(name_lbl)
+
+	var pips_row := HBoxContainer.new()
+	pips_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pips_row.add_theme_constant_override("separation", 3)
+	text_v.add_child(pips_row)
+	for i in range(max_tier):
+		var pip := ColorRect.new()
+		pip.custom_minimum_size = Vector2(18, 4)
+		pip.color = Color("#00e5ff") if i < tier else Color("#2a3544")
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pips_row.add_child(pip)
+
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(78, 22)
+	btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	btn.add_theme_font_size_override("font_size", 7)
+	if is_maxed:
+		btn.text = "MAXED (+25%)"
+		btn.disabled = true
+		_style_action_btn(btn, Color("#38d973"))
+	else:
+		var can_afford: bool = SaveManager.get_data_cores() >= next_cost
+		btn.text = "TIER %d [%d DC]" % [tier + 1, next_cost]
+		btn.disabled = not can_afford
+		if can_afford:
+			_style_action_btn(btn, Color("#e09f24"))
+		btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_upgrade")
+			SaveManager.purchase_range_tier(next_cost)
+			refresh()
+		)
+	row.add_child(btn)
 
 
 func _add_section(title: String, save_cat: String, entries: Array, kind: String) -> void:
