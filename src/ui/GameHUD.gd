@@ -53,11 +53,37 @@ var _pending_cell: Vector2i = Vector2i(-1, -1)
 var _pending_tower: Tower = null
 var _turret_icons: Dictionary = {}
 var _coin_icon_tex: Texture2D = null
+var _comms_overlay: Control = null
+var _comms_panel: PanelContainer = null
+var _comms_portrait: TextureRect = null
+var _comms_callsign_lbl: Label = null
+var _comms_msg_lbl: Label = null
+var _comms_prompt_lbl: Label = null
+var _operator_tex: Texture2D = null
+var _dispatch_tex: Texture2D = null
+var _comms_blink_time: float = 0.0
+var _pre_comms_paused: bool = false
+var _pre_comms_speed: int = 1
 
 
 func _ready() -> void:
 	_build_turret_icons()
 	_build_ui()
+
+
+func _process(delta: float) -> void:
+	if _comms_overlay != null and _comms_overlay.visible:
+		_update_comms_position()
+		_comms_blink_time += delta
+		if _comms_prompt_lbl != null:
+			_comms_prompt_lbl.modulate.a = 1.0 if fmod(_comms_blink_time, 0.9) < 0.55 else 0.30
+
+
+func _input(event: InputEvent) -> void:
+	if _comms_overlay != null and _comms_overlay.visible:
+		if event is InputEventKey and event.pressed and not event.echo:
+			get_viewport().set_input_as_handled()
+			_dismiss_comms_vignette()
 
 
 func bind_simulation(p_sim: SimulationManager) -> void:
@@ -72,6 +98,10 @@ func bind_simulation(p_sim: SimulationManager) -> void:
 		sim.tower_selected.connect(_on_tower_selected)
 	if not sim.tile_selected.is_connected(_on_tile_selected):
 		sim.tile_selected.connect(_on_tile_selected)
+	if not sim.commander_incoming.is_connected(_on_commander_incoming):
+		sim.commander_incoming.connect(_on_commander_incoming)
+	if not sim.mission_intro_brief.is_connected(_on_mission_intro_brief):
+		sim.mission_intro_brief.connect(_on_mission_intro_brief)
 	_refresh()
 
 
@@ -370,6 +400,9 @@ func _build_ui() -> void:
 	_set_btn.pressed.connect(_on_settings_pressed)
 	ui_layer.add_child(_set_btn)
 
+	# 1990s JRPG / Ghost-in-the-Shell style Commander Comms Overlay (pauses & waits for tap)
+	_build_comms_vignette()
+
 	# Shared in-game Settings modal overlay (blocks map tap-through & auto-pauses)
 	_settings_modal = SettingsModal.new()
 	_settings_modal.closed.connect(_on_settings_closed)
@@ -377,6 +410,175 @@ func _build_ui() -> void:
 
 	# Exit confirmation modal overlay (blocks map tap-through & auto-pauses)
 	_build_exit_confirm_modal()
+
+
+func _build_comms_vignette() -> void:
+	_comms_overlay = Control.new()
+	_comms_overlay.visible = false
+	_comms_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_comms_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_comms_overlay.gui_input.connect(_on_comms_gui_input)
+	add_child(_comms_overlay)
+
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.02, 0.04, 0.06, 0.35)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_PASS
+	_comms_overlay.add_child(backdrop)
+
+	var safe_mc := MarginContainer.new()
+	safe_mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	safe_mc.mouse_filter = Control.MOUSE_FILTER_PASS
+	_comms_overlay.add_child(safe_mc)
+	if get_viewport() != null:
+		SafeAreaHelper.apply_to_margin_container(safe_mc, get_viewport())
+
+	var comms_layer := Control.new()
+	comms_layer.mouse_filter = Control.MOUSE_FILTER_PASS
+	safe_mc.add_child(comms_layer)
+
+	_comms_panel = PanelContainer.new()
+	_comms_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.075, 0.098, 0.125, 0.96)
+	sb.border_color = Color("#00e5ff")
+	sb.set_border_width_all(2)
+	sb.set_content_margin_all(6)
+	_comms_panel.add_theme_stylebox_override("panel", sb)
+	_comms_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_comms_panel.custom_minimum_size = Vector2(310, 58)
+	comms_layer.add_child(_comms_panel)
+	_update_comms_position()
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation", 8)
+	_comms_panel.add_child(row)
+
+	var portrait_frame := PanelContainer.new()
+	portrait_frame.mouse_filter = Control.MOUSE_FILTER_PASS
+	var p_sb := StyleBoxFlat.new()
+	p_sb.bg_color = Color("#0d1117")
+	p_sb.border_color = Color("#e09f24")
+	p_sb.set_border_width_all(1)
+	p_sb.set_content_margin_all(1)
+	portrait_frame.add_theme_stylebox_override("panel", p_sb)
+	row.add_child(portrait_frame)
+
+	_operator_tex = _load_portrait_tex("res://assets/sprites/operator_portrait.png")
+	_dispatch_tex = _load_portrait_tex("res://assets/sprites/dispatch_portrait.png")
+
+	_comms_portrait = TextureRect.new()
+	_comms_portrait.texture = _operator_tex
+	_comms_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_comms_portrait.custom_minimum_size = Vector2(44, 44)
+	_comms_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_comms_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_comms_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait_frame.add_child(_comms_portrait)
+
+	var txt_col := VBoxContainer.new()
+	txt_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	txt_col.mouse_filter = Control.MOUSE_FILTER_PASS
+	txt_col.add_theme_constant_override("separation", 2)
+	row.add_child(txt_col)
+
+	_comms_callsign_lbl = Label.new()
+	_comms_callsign_lbl.text = "TAC-COM // UNIT-09  [RADAR ALERT]"
+	_comms_callsign_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_comms_callsign_lbl.add_theme_font_size_override("font_size", 7)
+	_comms_callsign_lbl.add_theme_color_override("font_color", Color("#00e5ff"))
+	txt_col.add_child(_comms_callsign_lbl)
+
+	_comms_msg_lbl = Label.new()
+	_comms_msg_lbl.text = ""
+	_comms_msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_comms_msg_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_comms_msg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_comms_msg_lbl.add_theme_font_size_override("font_size", 8)
+	_comms_msg_lbl.add_theme_color_override("font_color", Color("#f0f4f8"))
+	txt_col.add_child(_comms_msg_lbl)
+
+	_comms_prompt_lbl = Label.new()
+	_comms_prompt_lbl.text = "▼ TAP TO CONTINUE"
+	_comms_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_comms_prompt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_comms_prompt_lbl.add_theme_font_size_override("font_size", 7)
+	_comms_prompt_lbl.add_theme_color_override("font_color", Color("#ffd86b"))
+	txt_col.add_child(_comms_prompt_lbl)
+
+
+func _update_comms_position() -> void:
+	if _comms_panel == null:
+		return
+	var bottom_off: float = -54.0 if (_dock_panel != null and _dock_panel.visible) else -6.0
+	_comms_panel.offset_left = 6.0
+	_comms_panel.offset_right = 324.0
+	_comms_panel.offset_bottom = bottom_off
+	_comms_panel.offset_top = bottom_off - 60.0
+
+
+func _load_portrait_tex(res_path: String) -> Texture2D:
+	var tex: Texture2D = load(res_path)
+	if tex == null:
+		var img := Image.load_from_file(res_path)
+		if img != null and not img.is_empty():
+			tex = ImageTexture.create_from_image(img)
+	return tex
+
+
+func _show_comms_dialog(portrait_tex: Texture2D, callsign_text: String, msg_text: String) -> void:
+	if _comms_overlay == null or _comms_msg_lbl == null:
+		return
+	if _comms_portrait != null and portrait_tex != null:
+		_comms_portrait.texture = portrait_tex
+	if _comms_callsign_lbl != null:
+		_comms_callsign_lbl.text = callsign_text
+	_comms_msg_lbl.text = msg_text
+	if sim != null:
+		_pre_comms_paused = sim.is_paused
+		_pre_comms_speed = sim.speed_multiplier
+		sim.is_paused = true
+		_refresh()
+	_comms_blink_time = 0.0
+	_update_comms_position()
+	_comms_overlay.visible = true
+
+
+func _on_mission_intro_brief() -> void:
+	_show_comms_dialog(
+		_dispatch_tex,
+		"HQ DISPATCH // OPS-02  [MISSION START]",
+		"Good luck, Commander! Hostiles are inbound — deploy your turrets and hold the line!"
+	)
+
+
+func _on_commander_incoming(wave_num: int) -> void:
+	var msg: String = (
+		"COMMANDER UNIT ON RADAR! Hold the choke point — focus fire and stay sharp!"
+		if wave_num == 10
+		else "WAVE %d COMMANDER INBOUND! Heavy armor & shield signature — push them back!" % wave_num
+	)
+	_show_comms_dialog(_operator_tex, "TAC-COM // UNIT-09  [RADAR ALERT]", msg)
+
+
+func _on_comms_gui_input(event: InputEvent) -> void:
+	if _comms_overlay == null or not _comms_overlay.visible:
+		return
+	if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+		_comms_overlay.accept_event()
+		_dismiss_comms_vignette()
+
+
+func _dismiss_comms_vignette() -> void:
+	if _comms_overlay == null or not _comms_overlay.visible:
+		return
+	AudioManager.play_sfx("ui_click")
+	_comms_overlay.visible = false
+	if sim != null:
+		sim.is_paused = _pre_comms_paused
+		sim.speed_multiplier = _pre_comms_speed
+		_refresh()
 
 
 func _refresh() -> void:

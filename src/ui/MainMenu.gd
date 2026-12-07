@@ -27,12 +27,7 @@ const THEME_PATH: String = "res://assets/themes/neotd_theme.tres"
 const UI_ICONS_PATH: String = "res://assets/sprites/ui_icons.png"
 const ATLAS_PATH: String = "res://assets/sprites/neotd_atlas.png"
 
-const SECTOR_META: Array[Dictionary] = [
-	{"id": 1, "code": "SECTOR 01", "title": "DRAINAGE CANAL", "stars": 1, "biome": MapData.Biome.URBAN},
-	{"id": 6, "code": "SECTOR 06", "title": "VALLEY OUTPOST", "stars": 2, "biome": MapData.Biome.RURAL},
-	{"id": 12, "code": "SECTOR 12", "title": "REACTOR CONDUIT", "stars": 3, "biome": MapData.Biome.URBAN},
-	{"id": 20, "code": "SECTOR 20", "title": "CORE-00 CITADEL", "stars": 4, "biome": MapData.Biome.URBAN},
-]
+var _sector_meta: Array[Dictionary] = []
 
 const SEED_PRESETS: Array[String] = [
 	"PATLABOR-98",
@@ -70,6 +65,7 @@ func _ready() -> void:
 	var t: Theme = load(THEME_PATH)
 	if t != null:
 		theme = t
+	_load_sector_meta()
 	_slice_ui_icons()
 	_build_ui()
 	refresh_status()
@@ -81,6 +77,30 @@ func refresh_status() -> void:
 		_dc_label.text = "%d DC" % SaveManager.get_data_cores()
 	if _hangar_pip != null:
 		_hangar_pip.visible = SaveManager.get_data_cores() > 0
+
+
+func _load_sector_meta() -> void:
+	_sector_meta.clear()
+	var file := FileAccess.open("res://data/levels.json", FileAccess.READ)
+	if file != null:
+		var parsed: Variant = JSON.parse_string(file.get_as_text())
+		file.close()
+		if typeof(parsed) == TYPE_DICTIONARY:
+			for entry in parsed.get("levels", []):
+				var sid: int = int(entry.get("id", 1))
+				var full_name: String = String(entry.get("name", "SECTOR %02d" % sid))
+				var parts: PackedStringArray = full_name.split(": ")
+				var code_str: String = parts[0] if parts.size() >= 1 else ("SECTOR %02d" % sid)
+				var title_str: String = parts[1] if parts.size() >= 2 else full_name
+				var act_num: int = clampi(int(entry.get("act", 1)), 1, 4)
+				var b_id: int = MapData.Biome.RURAL if String(entry.get("biome", "URBAN")).to_upper() == "RURAL" else MapData.Biome.URBAN
+				_sector_meta.append({
+					"id": sid,
+					"code": code_str,
+					"title": title_str,
+					"stars": act_num,
+					"biome": b_id,
+				})
 
 
 func _slice_ui_icons() -> void:
@@ -226,17 +246,21 @@ func _build_ui() -> void:
 
 	var sector_scroll := ScrollContainer.new()
 	sector_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sector_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sector_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
 	left_vbox.add_child(sector_scroll)
 
 	var sector_list := VBoxContainer.new()
 	sector_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sector_list.mouse_filter = Control.MOUSE_FILTER_PASS
 	sector_list.add_theme_constant_override("separation", 3)
 	sector_scroll.add_child(sector_list)
 
-	for s in SECTOR_META:
+	for s in _sector_meta:
 		var sid: int = int(s["id"])
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(0, 32)
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 		btn.pressed.connect(_select_sector.bind(sid))
 		sector_list.add_child(btn)
 		_sector_buttons[sid] = btn
@@ -434,7 +458,7 @@ func _build_ui() -> void:
 	right_vbox.add_child(codex_btn)
 
 	var settings_btn := Button.new()
-	settings_btn.text = "SETTINGS // THEME"
+	settings_btn.text = "SETTINGS // AUDIO"
 	settings_btn.icon = _ui_icons.get("warning")
 	settings_btn.add_theme_font_size_override("font_size", 7)
 	settings_btn.pressed.connect(_open_settings)

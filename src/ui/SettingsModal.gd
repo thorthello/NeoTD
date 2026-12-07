@@ -66,7 +66,7 @@ func _update_layout_bounds() -> void:
 		if vp_size.x <= 0.0 or vp_size.y <= 0.0:
 			vp_size = Vector2(480.0, 270.0)
 		var target_w: float = minf(vp_size.x * 0.78, 360.0)
-		var target_h: float = minf(vp_size.y * 0.82, 195.0)
+		var target_h: float = minf(vp_size.y * 0.72, 160.0)
 		_panel.custom_minimum_size = Vector2(target_w, target_h)
 
 
@@ -123,7 +123,7 @@ func _build_ui() -> void:
 	_panel.add_child(vbox)
 
 	var lbl := Label.new()
-	lbl.text = "TERMINAL SETTINGS // AUDIO & THEME"
+	lbl.text = "TERMINAL SETTINGS // AUDIO"
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 10)
 	lbl.add_theme_color_override("font_color", Color("#e09f24"))
@@ -211,21 +211,6 @@ func _build_ui() -> void:
 		_bgm_pct.text = "%d%%" % int(v)
 		AudioManager.set_music_volume(v / 100.0)
 	)
-
-	# Theme Preset Row
-	var theme_row := HBoxContainer.new()
-	theme_row.add_theme_constant_override("separation", 4)
-	vbox.add_child(theme_row)
-	for t_id in ["patrol_orange", "eva_unit", "rx_tactical"]:
-		var btn := Button.new()
-		btn.text = t_id.to_upper()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 7)
-		btn.pressed.connect(func() -> void:
-			AudioManager.play_sfx("ui_click")
-			SaveManager.set_active_theme(t_id)
-		)
-		theme_row.add_child(btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL

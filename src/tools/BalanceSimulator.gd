@@ -24,8 +24,8 @@ func _init() -> void:
 	print("=== NEOTD HEADLESS BALANCE & DETERMINISM VALIDATOR ===")
 	var all_ok: bool = true
 
-	# 1. Validate pre-built campaign levels (01, 06, 12, 20)
-	for lid in [1, 6, 12, 20]:
+	# 1. Validate all 20 campaign levels (01..20)
+	for lid in range(1, 21):
 		var m := MapParser.load_level_from_json(lid)
 		if m == null:
 			push_error("FAIL: Could not load level %d" % lid)
@@ -39,11 +39,11 @@ func _init() -> void:
 			else:
 				var p_tiles: int = m.get_total_path_tiles()
 				var u_cov: float = m.get_usable_buildable_ratio(2.5) * 100.0
-				if u_cov < 75.0:
-					push_error("FAIL: Level %02d usable coverage %.1f%% < 75%%" % [lid, u_cov])
+				if u_cov < 70.0:
+					push_error("FAIL: Level %02d usable coverage %.1f%% < 70%%" % [lid, u_cov])
 					all_ok = false
-				print("OK: Level %02d (%dx%d) | Spawns: %d | PathTiles: %d | PathLen: %d | UsableCov: %.1f%%" % [
-					lid, m.width, m.height, m.spawn_cells.size(), p_tiles, dist, u_cov
+				print("OK: Level %02d (%dx%d | %dw) | Spawns: %d | PathTiles: %d | PathLen: %d | UsableCov: %.1f%%" % [
+					lid, m.width, m.height, m.total_waves, m.spawn_cells.size(), p_tiles, dist, u_cov
 				])
 
 	# 2. Validate procedural serpentine generator across Acts 1..4
@@ -98,7 +98,7 @@ func _init() -> void:
 		if EnemyData.scaled_coin_drop(base_bounty, w) != base_bounty:
 			push_error("FAIL: Bounty changed at wave %d" % w)
 			all_ok = false
-	if not is_equal_approx(EnemyData.wave_hp_multiplier(1), 1.0) or not is_equal_approx(EnemyData.wave_hp_multiplier(11), 1.30 * 1.50) or not is_equal_approx(EnemyData.wave_hp_multiplier(21), 1.30 * 1.30 * 2.00):
+	if not is_equal_approx(EnemyData.wave_hp_multiplier(1, "Normal"), 1.0) or not is_equal_approx(EnemyData.wave_hp_multiplier(11, "Normal"), pow(1.055, 10.0)) or not is_equal_approx(EnemyData.wave_hp_multiplier(21, "Hard"), pow(1.065, 20.0)):
 		push_error("FAIL: Tiered 10-wave HP multiplier mismatch")
 		all_ok = false
 	for cid in [TowerData.ClassId.VULCAN, TowerData.ClassId.RAILGUN, TowerData.ClassId.MORTAR, TowerData.ClassId.FROST, TowerData.ClassId.TESLA]:

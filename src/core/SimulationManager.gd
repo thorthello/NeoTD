@@ -26,9 +26,11 @@ signal match_ended(report: Dictionary)
 signal tower_selected(tower: Tower)
 signal tile_selected(cell: Vector2i)
 signal inter_wave_tick(seconds_left: int)
+signal commander_incoming(wave_num: int)
+signal mission_intro_brief
 
 const FIXED_DT: float = 1.0 / 60.0
-const STARTING_COINS: int = 250
+const STARTING_COINS: int = 350
 const STARTING_BASE_HP: int = 20
 const INTER_WAVE_DURATION: float = 12.0
 
@@ -214,17 +216,18 @@ func start_match(p_map: MapData, p_difficulty: String = "Normal", p_gadget: Stri
 	map_data.occupied_tiles.clear()
 	difficulty = p_difficulty
 	is_infinite = (p_difficulty == "Infinite")
+	var base_waves: int = maxi(10, map_data.total_waves)
 	match p_difficulty:
 		"Easy":
-			total_waves = 15
+			total_waves = maxi(10, base_waves - 3)
 		"Normal":
-			total_waves = 20
+			total_waves = base_waves
 		"Hard":
-			total_waves = 25
+			total_waves = base_waves + 5
 		"Infinite":
 			total_waves = 9999
 		_:
-			total_waves = map_data.total_waves
+			total_waves = base_waves
 
 	coins = STARTING_COINS
 	base_hp = STARTING_BASE_HP
@@ -268,6 +271,7 @@ func start_match(p_map: MapData, p_difficulty: String = "Normal", p_gadget: Stri
 		if map_renderer != null:
 			map_renderer.render_map(map_data)
 		queue_redraw()
+		emit_signal("mission_intro_brief")
 
 
 func _process(delta: float) -> void:
@@ -351,6 +355,8 @@ func _start_next_wave() -> void:
 	spawn_timer = 0.0
 	_play_sfx("wave_start")
 	emit_signal("state_changed")
+	if current_wave > 0 and current_wave % 10 == 0:
+		emit_signal("commander_incoming", current_wave)
 
 
 func _build_wave_composition(wave_num: int) -> Array[Dictionary]:
@@ -369,6 +375,11 @@ func _build_wave_composition(wave_num: int) -> Array[Dictionary]:
 		if wave_num >= 7 and i % 7 == 4:
 			arch = EnemyData.Archetype.AT_UNIT
 		q.append({"archetype": arch, "delay": interval})
+
+	# Commander Elite unit every 10 waves (Wave 10, 20, 30...)
+	if wave_num > 0 and wave_num % 10 == 0:
+		var cmd_arch: int = EnemyData.Archetype.AT_UNIT if (wave_num % 20 == 0) else EnemyData.Archetype.HEAVY_LABOR
+		q.append({"archetype": cmd_arch, "delay": 1.2, "commander": true})
 
 	# Boss CORE-00 on Level 20 final wave (or every 20 waves in Infinite)
 	if (map_data.has_boss and wave_num == total_waves) or (is_infinite and wave_num % 20 == 0):
@@ -395,19 +406,20 @@ func _update_wave_spawner(dt: float) -> void:
 	if spawn_timer <= 0.0:
 		var entry: Dictionary = spawn_queue.pop_front()
 		var sp_idx: int = _next_uid % map_data.spawn_cells.size()
-		_spawn_enemy(int(entry["archetype"]), map_data.spawn_cells[sp_idx])
+		_spawn_enemy(int(entry["archetype"]), map_data.spawn_cells[sp_idx], bool(entry.get("commander", false)))
 		if not spawn_queue.is_empty():
 			spawn_timer = float(spawn_queue[0]["delay"])
 
 
-func _spawn_enemy(archetype: int, spawn_cell: Vector2i) -> Enemy:
+func _spawn_enemy(archetype: int, spawn_cell: Vector2i, is_commander: bool = false) -> Enemy:
 	var e: Enemy = _enemy_pool.acquire()
-	e.configure(_next_uid, archetype, current_wave, spawn_cell, map_data, is_infinite)
+	e.configure(_next_uid, archetype, current_wave, spawn_cell, map_data, is_infinite, difficulty, is_commander)
 	_next_uid += 1
 	if e.sprite != null:
 		e.sprite.texture = _atlas_regions.get("enemy_%d" % archetype)
 		e.sprite.position = e.position
 		e.sprite.rotation = (e.target_world - e.position).angle()
+		e.sprite.scale = Vector2(0.62, 0.62) if is_commander else Vector2(0.5, 0.5)
 		e.sprite.visible = true
 	active_enemies.append(e)
 	return e
@@ -1047,6 +1059,8 @@ func _draw() -> void:
 		if not e.active:
 			continue
 		var p: Vector2 = e.position
+		if e.is_commander_unit:
+			draw_arc(p, e.radius + 2.6, 0.0, TAU, 20, Color(1.0, 0.25, 0.15, 0.9), 1.4)
 		if e.shield > 0.0:
 			draw_arc(p, e.radius + 1.8, 0.0, TAU, 16, Color(0.35, 0.85, 1.0, 0.85), 1.0)
 		var bw: float = e.radius * 2.4

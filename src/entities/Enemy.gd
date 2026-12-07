@@ -44,6 +44,7 @@ var branch_seed: int = 0
 var distance_traveled: float = 0.0
 var wave_spawned: int = 1
 var reached_base: bool = false
+var is_commander_unit: bool = false
 
 ## Boss CORE-00 state: triggers 2s EMP + spawns 6 Drones every 25% HP lost.
 var boss_next_emp_threshold: float = 0.75
@@ -66,6 +67,7 @@ func reset() -> void:
 	shield_regen_timer = 0.0
 	distance_traveled = 0.0
 	reached_base = false
+	is_commander_unit = false
 	boss_next_emp_threshold = 0.75
 	statuses.clear()
 	anim_phase = 0.0
@@ -79,7 +81,9 @@ func configure(
 	wave_num: int,
 	spawn_cell: Vector2i,
 	map_data: MapData,
-	scale_boss: bool = false
+	scale_boss: bool = false,
+	difficulty: String = "Normal",
+	p_is_commander: bool = false
 ) -> void:
 	reset()
 	active = true
@@ -87,19 +91,24 @@ func configure(
 	archetype = p_archetype
 	wave_spawned = wave_num
 	branch_seed = p_uid
+	is_commander_unit = p_is_commander
 
 	var def: Dictionary = EnemyData.get_def(p_archetype)
 	display_name = String(def["name"])
-	var hp_mult: float = 1.0 if (p_archetype == EnemyData.Archetype.CORE_00_BOSS and not scale_boss) else EnemyData.wave_hp_multiplier(wave_num)
+	var hp_mult: float = 1.0 if (p_archetype == EnemyData.Archetype.CORE_00_BOSS and not scale_boss) else EnemyData.wave_hp_multiplier(wave_num, difficulty)
 
 	max_hp = float(def["hp"]) * hp_mult
+	if p_is_commander:
+		max_hp *= 1.80
 	hp = max_hp
 	base_speed_tiles = float(def["speed"])
 	armor = float(def["armor"])
 	max_shield = float(def["shield"]) * (1.0 if p_archetype == EnemyData.Archetype.CORE_00_BOSS else hp_mult)
+	if p_is_commander:
+		max_shield *= 1.40
 	shield = max_shield
-	coin_reward = EnemyData.scaled_coin_drop(int(def["coin"]), wave_num)
-	radius = float(def["radius"])
+	coin_reward = EnemyData.scaled_coin_drop(int(def["coin"]), wave_num) + (25 if p_is_commander else 0)
+	radius = float(def["radius"]) + (1.5 if p_is_commander else 0.0)
 	body_color = def["color"]
 
 	current_cell = spawn_cell

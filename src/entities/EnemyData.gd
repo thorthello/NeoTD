@@ -96,12 +96,20 @@ static func get_def(archetype: int) -> Dictionary:
 	return DEFS.get(archetype, DEFS[Archetype.DRONE])
 
 
-static func wave_hp_multiplier(wave_num: int) -> float:
-	# Monotonic +5% per wave combined with a 1.30x step-up every 10 waves.
+static func wave_hp_multiplier(wave_num: int, difficulty: String = "Normal") -> float:
+	# Infinitode 2-inspired exponential scaling calibrated per difficulty: R^(wave - 1).
 	var w_idx: int = maxi(1, wave_num) - 1
-	var tier: int = int(floor(float(w_idx) / 10.0))
-	var linear_growth: float = 1.0 + 0.05 * float(w_idx)
-	return pow(1.30, float(tier)) * linear_growth
+	var rate: float = 1.055
+	match difficulty:
+		"Easy":
+			rate = 1.045
+		"Hard":
+			rate = 1.065
+		"Infinite":
+			rate = 1.060
+		_:
+			rate = 1.055
+	return pow(rate, float(w_idx))
 
 
 static func scaled_coin_drop(base_coin: int, _wave_num: int) -> int:
