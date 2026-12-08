@@ -94,7 +94,7 @@ func get_damage() -> float:
 	var def: Dictionary = TowerData.get_def(class_id)
 	var base_dmg: float = float(def["damage"][level - 1])
 	if on_energy_core:
-		base_dmg *= 1.20
+		base_dmg *= 1.10
 	return base_dmg
 
 
@@ -119,7 +119,7 @@ func get_range_px() -> float:
 		if sm != null and sm.has_method("get_range_multiplier"):
 			tiles *= float(sm.call("get_range_multiplier"))
 	if on_elevated:
-		tiles *= 1.25
+		tiles *= 1.10
 	return tiles * float(MapData.TILE_SIZE)
 
 

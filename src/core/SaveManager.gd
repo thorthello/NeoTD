@@ -30,12 +30,14 @@ var data: Dictionary = {
 	"unlocked_gadgets": [],
 	"unlocked_sidegrades": [],
 	"unlocked_mutators": [],
+	"unlocked_abilities": [],
 	"unlocked_themes": ["patrol_orange"],
 	"equipped_gadget": "",
 	"active_theme": "patrol_orange",
 	"active_mutators": [],
 	"completed_milestones": {},
 	"range_boost_tier": 0,
+	"dc_spent_total": 0,
 }
 
 
@@ -100,6 +102,7 @@ func purchase_unlock(category: String, item_id: String, cost_dc: int) -> bool:
 	if get_data_cores() < cost_dc:
 		return false
 	data["data_cores"] = get_data_cores() - cost_dc
+	data["dc_spent_total"] = int(data.get("dc_spent_total", 0)) + cost_dc
 	var arr: Array = data.get(category, [])
 	arr.append(item_id)
 	data[category] = arr
@@ -129,9 +132,61 @@ func purchase_range_tier(cost_dc: int) -> bool:
 	if tier >= MAX_RANGE_BOOST_TIER or get_data_cores() < cost_dc:
 		return false
 	data["data_cores"] = get_data_cores() - cost_dc
+	data["dc_spent_total"] = int(data.get("dc_spent_total", 0)) + cost_dc
 	data["range_boost_tier"] = tier + 1
 	save_data()
 	return true
+
+
+func calculate_hangar_refund(hangar_defs: Dictionary) -> int:
+	var tracked: int = int(data.get("dc_spent_total", 0))
+	if tracked > 0:
+		return tracked
+	var total: int = 0
+	var cat_map := {
+		"unlocked_ai_chips": "ai_chips",
+		"unlocked_gadgets": "gadgets",
+		"unlocked_sidegrades": "sidegrades",
+		"unlocked_mutators": "mutators",
+		"unlocked_abilities": "abilities",
+	}
+	for save_cat in cat_map.keys():
+		var def_key: String = cat_map[save_cat]
+		for item in hangar_defs.get(def_key, []):
+			if is_unlocked(save_cat, String(item.get("id", ""))):
+				total += int(item.get("cost_dc", 0))
+	var tier: int = get_range_boost_tier()
+	var range_defs: Array = hangar_defs.get("range_upgrades", [])
+	for i in range(mini(tier, range_defs.size())):
+		total += int(range_defs[i].get("cost_dc", 0))
+	return total
+
+
+func has_any_hangar_unlocks() -> bool:
+	if get_range_boost_tier() > 0:
+		return true
+	for k in ["unlocked_ai_chips", "unlocked_gadgets", "unlocked_sidegrades", "unlocked_mutators", "unlocked_abilities"]:
+		if not (data.get(k, []) as Array).is_empty():
+			return true
+	return false
+
+
+func reset_hangar_unlocks(hangar_defs: Dictionary) -> int:
+	if not has_any_hangar_unlocks():
+		return 0
+	var refund: int = calculate_hangar_refund(hangar_defs)
+	data["data_cores"] = get_data_cores() + refund
+	data["dc_spent_total"] = 0
+	data["range_boost_tier"] = 0
+	data["unlocked_ai_chips"] = []
+	data["unlocked_gadgets"] = []
+	data["unlocked_sidegrades"] = []
+	data["unlocked_mutators"] = []
+	data["unlocked_abilities"] = []
+	data["equipped_gadget"] = ""
+	data["active_mutators"] = []
+	save_data()
+	return refund
 
 
 func set_active_theme(theme_id: String) -> void:

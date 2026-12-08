@@ -64,6 +64,9 @@ var _dispatch_tex: Texture2D = null
 var _comms_blink_time: float = 0.0
 var _pre_comms_paused: bool = false
 var _pre_comms_speed: int = 1
+var _abilities_box: VBoxContainer = null
+var _ability_icons: Dictionary = {}
+var _ability_slots: Dictionary = {}
 
 
 func _ready() -> void:
@@ -77,6 +80,8 @@ func _process(delta: float) -> void:
 		_comms_blink_time += delta
 		if _comms_prompt_lbl != null:
 			_comms_prompt_lbl.modulate.a = 1.0 if fmod(_comms_blink_time, 0.9) < 0.55 else 0.30
+	if sim != null and sim.match_active and not _ability_slots.is_empty():
+		_refresh_ability_slots()
 
 
 func _input(event: InputEvent) -> void:
@@ -102,6 +107,9 @@ func bind_simulation(p_sim: SimulationManager) -> void:
 		sim.commander_incoming.connect(_on_commander_incoming)
 	if not sim.mission_intro_brief.is_connected(_on_mission_intro_brief):
 		sim.mission_intro_brief.connect(_on_mission_intro_brief)
+	if _settings_modal != null:
+		_settings_modal.bind_simulation(sim)
+	_rebuild_ability_slots()
 	_refresh()
 
 
@@ -141,6 +149,15 @@ func _build_turret_icons() -> void:
 		var top_rect := Rect2i(int(col_map[cid]) * 32, 3 * 32, 32, 32)
 		comp.blend_rect(atlas_img, top_rect, Vector2i.ZERO)
 		_turret_icons[cid] = ImageTexture.create_from_image(comp)
+
+	var ab_tex: Texture2D = _load_portrait_tex("res://assets/sprites/abilities_atlas.png")
+	if ab_tex != null:
+		var ab_names := ["airstrike", "overboost", "plasma_bomb"]
+		for i in range(ab_names.size()):
+			var at := AtlasTexture.new()
+			at.atlas = ab_tex
+			at.region = Rect2(i * 32, 0, 32, 32)
+			_ability_icons[ab_names[i]] = at
 
 
 func _make_panel_style(border_col: Color = Color("#4a5868")) -> StyleBoxFlat:
@@ -400,6 +417,17 @@ func _build_ui() -> void:
 	_set_btn.pressed.connect(_on_settings_pressed)
 	ui_layer.add_child(_set_btn)
 
+	# Top-right vertical column for unlocked Special Abilities
+	_abilities_box = VBoxContainer.new()
+	_abilities_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_abilities_box.offset_left = -38
+	_abilities_box.offset_top = 30
+	_abilities_box.offset_right = -4
+	_abilities_box.offset_bottom = 160
+	_abilities_box.add_theme_constant_override("separation", 4)
+	_abilities_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(_abilities_box)
+
 	# 1990s JRPG / Ghost-in-the-Shell style Commander Comms Overlay (pauses & waits for tap)
 	_build_comms_vignette()
 
@@ -599,7 +627,101 @@ func _refresh() -> void:
 	_gadget_btn.disabled = sim.equipped_gadget.is_empty() or sim.gadget_used
 	if _mute_btn != null:
 		_mute_btn.text = "MUT" if AudioManager.is_all_muted() else "SND"
+	if _ability_slots.size() != sim.unlocked_abilities.size():
+		_rebuild_ability_slots()
+	_refresh_ability_slots()
 	_refresh_wave_button()
+
+
+func _rebuild_ability_slots() -> void:
+	if _abilities_box == null or sim == null:
+		return
+	for c in _abilities_box.get_children():
+		c.queue_free()
+	_ability_slots.clear()
+
+	for ab_id in sim.unlocked_abilities:
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(34, 34)
+		btn.tooltip_text = ab_id.to_upper().replace("_", " ")
+		_style_mecha_button(btn, Color("#4a5a6e"))
+		btn.pressed.connect(_on_ability_pressed.bind(ab_id))
+		_abilities_box.add_child(btn)
+
+		var ico := TextureRect.new()
+		ico.texture = _ability_icons.get(ab_id)
+		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ico.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ico.offset_left = 3
+		ico.offset_top = 3
+		ico.offset_right = -3
+		ico.offset_bottom = -3
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(ico)
+
+		var pie := Control.new()
+		pie.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pie.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pie.draw.connect(_draw_ability_pie.bind(pie, ab_id))
+		btn.add_child(pie)
+
+		_ability_slots[ab_id] = {"btn": btn, "ico": ico, "pie": pie}
+
+
+func _refresh_ability_slots() -> void:
+	if sim == null:
+		return
+	for ab_id in _ability_slots.keys():
+		var slot: Dictionary = _ability_slots[ab_id]
+		var btn: Button = slot["btn"]
+		var ico: TextureRect = slot["ico"]
+		var pie: Control = slot["pie"]
+		var prog: float = sim.get_ability_progress(ab_id)
+		var ready: bool = (prog >= 1.0)
+		var is_targeting: bool = (sim.pending_ability_id == ab_id)
+		ico.modulate = Color.WHITE if ready else Color(0.68, 0.70, 0.75, 0.90)
+		if is_targeting:
+			_style_mecha_button(btn, Color("#ff5522"))
+		elif ready:
+			_style_mecha_button(btn, Color("#00e5ff"))
+		else:
+			_style_mecha_button(btn, Color("#4a5a6e"))
+		pie.queue_redraw()
+
+
+func _draw_ability_pie(ctrl: Control, ab_id: String) -> void:
+	if sim == null:
+		return
+	var prog: float = sim.get_ability_progress(ab_id)
+	if prog >= 1.0:
+		return
+	if prog <= 0.001:
+		return
+	var c: Vector2 = ctrl.size * 0.5
+	var r: float = minf(ctrl.size.x, ctrl.size.y) * 0.44
+	var steps: int = maxi(3, int(ceil(prog * 28.0)))
+	var pts := PackedVector2Array([c])
+	var start_ang: float = -PI * 0.5
+	var end_ang: float = start_ang + TAU * prog
+	for i in range(steps + 1):
+		var a: float = lerpf(start_ang, end_ang, float(i) / float(steps))
+		pts.append(c + Vector2.from_angle(a) * r)
+	ctrl.draw_colored_polygon(pts, Color(0.88, 0.15, 0.20, 0.58))
+
+
+func _on_ability_pressed(ab_id: String) -> void:
+	if sim == null or not sim.is_ability_ready(ab_id):
+		return
+	AudioManager.play_sfx("ui_click")
+	if ab_id == "airstrike":
+		sim.pending_ability_id = "" if sim.pending_ability_id == "airstrike" else "airstrike"
+		sim.queue_redraw()
+		_refresh_ability_slots()
+	else:
+		sim.trigger_ability(ab_id)
+		_refresh_ability_slots()
 
 
 func _refresh_wave_button() -> void:
@@ -797,9 +919,9 @@ func _on_tile_selected(cell: Vector2i) -> void:
 	var tile_type: int = sim.map_data.get_tile(cell)
 	var mod_tag: String = ""
 	if tile_type == MapData.TileType.ELEVATED:
-		mod_tag = " [ELEVATED +25% RNG]"
+		mod_tag = " [ELEVATED +10% RNG]"
 	elif tile_type == MapData.TileType.ENERGY_CORE:
-		mod_tag = " [CORE +20% DMG / +25% LV4-5]"
+		mod_tag = " [CORE +10% DMG / +25% LV4-5]"
 	_dock_title.text = "BUILD AT (%d,%d)%s — TAP TO PREVIEW RANGE, TAP AGAIN TO BUILD" % [cell.x, cell.y, mod_tag]
 
 	var accent_colors := {

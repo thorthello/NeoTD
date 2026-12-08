@@ -21,7 +21,7 @@ extends Node
 
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SAMPLE_RATE: int = 22050
-const SFX_POOL_SIZE: int = 8
+const SFX_POOL_SIZE: int = 12
 const SFX_COOLDOWN_MS: int = 65
 
 var sfx_volume: float = 0.80
@@ -82,6 +82,10 @@ func _setup_audio_buses() -> void:
 		AudioServer.add_bus(idx)
 		AudioServer.set_bus_name(idx, "SFX")
 		AudioServer.set_bus_send(idx, "Master")
+		var limiter := AudioEffectLimiter.new()
+		limiter.ceiling_db = -2.0
+		limiter.threshold_db = -6.0
+		AudioServer.add_bus_effect(idx, limiter)
 
 
 func _load_settings() -> void:
@@ -177,8 +181,16 @@ func play_sfx(sfx_id: String, pitch_jitter: float = 0.0) -> void:
 		return
 	_sfx_last_ms[sfx_id] = now_ms
 
-	var player: AudioStreamPlayer = _sfx_pool[_sfx_pool_idx]
-	_sfx_pool_idx = (_sfx_pool_idx + 1) % _sfx_pool.size()
+	# Non-destructive pool allocation: never cut off an actively playing SFX mid-waveform
+	var player: AudioStreamPlayer = null
+	for i in range(_sfx_pool.size()):
+		var candidate: AudioStreamPlayer = _sfx_pool[(_sfx_pool_idx + i) % _sfx_pool.size()]
+		if not candidate.playing:
+			player = candidate
+			_sfx_pool_idx = (_sfx_pool_idx + i + 1) % _sfx_pool.size()
+			break
+	if player == null:
+		return
 	player.stream = _sfx_streams[sfx_id]
 	player.pitch_scale = 1.0 if pitch_jitter <= 0.0 else randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	player.play()
@@ -187,10 +199,18 @@ func play_sfx(sfx_id: String, pitch_jitter: float = 0.0) -> void:
 # --- Procedural 16-bit WAV Synthesis (Executed Once at Startup) ---
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	var n: int = samples.size()
+	var fade_in: int = mini(n / 4, int(SAMPLE_RATE * 0.003))
+	var fade_out: int = mini(n / 4, int(SAMPLE_RATE * (0.003 if loop else 0.008)))
 	var bytes := PackedByteArray()
-	bytes.resize(samples.size() * 2)
-	for i in range(samples.size()):
-		var v: int = clampi(int(round(samples[i] * 32767.0)), -32768, 32767)
+	bytes.resize(n * 2)
+	for i in range(n):
+		var gain: float = 1.0
+		if i < fade_in and fade_in > 0:
+			gain *= float(i) / float(fade_in)
+		if i >= n - fade_out and fade_out > 0:
+			gain *= float(n - 1 - i) / float(fade_out)
+		var v: int = clampi(int(round(samples[i] * gain * 32767.0)), -32768, 32767)
 		bytes.encode_s16(i * 2, v)
 
 	var wav := AudioStreamWAV.new()
@@ -212,11 +232,14 @@ func _bake_all_sfx() -> void:
 	_sfx_streams["mortar_boom"] = _synth_mortar_boom()
 	_sfx_streams["frost_pulse"] = _synth_frost()
 	_sfx_streams["tesla_zap"] = _synth_tesla()
-	_sfx_streams["ui_click"] = _synth_tone(980.0, 980.0, 0.035, 0.28, true)
+	_sfx_streams["ui_click"] = _synth_tone(880.0, 1080.0, 0.040, 0.24, false)
 	_sfx_streams["ui_build"] = _synth_two_tone(520.0, 780.0, 0.12, 0.35)
 	_sfx_streams["ui_upgrade"] = _synth_two_tone(660.0, 990.0, 0.12, 0.38)
 	_sfx_streams["wave_start"] = _synth_two_tone(740.0, 1110.0, 0.22, 0.40)
 	_sfx_streams["base_hit"] = _synth_tone(190.0, 110.0, 0.24, 0.45, true)
+	_sfx_streams["airstrike_jet"] = _synth_airstrike_jet()
+	_sfx_streams["overboost_on"] = _synth_overboost_on()
+	_sfx_streams["plasma_boom"] = _synth_plasma_boom()
 
 
 func _synth_vulcan() -> AudioStreamWAV:
@@ -337,6 +360,63 @@ func _synth_two_tone(f1: float, f2: float, dur: float, amp: float) -> AudioStrea
 		phase += f / float(SAMPLE_RATE)
 		var sq: float = 1.0 if fmod(phase, 1.0) < 0.35 else -1.0
 		buf[i] = sq * env * amp
+	return _make_wav(buf)
+
+
+func _synth_airstrike_jet() -> AudioStreamWAV:
+	# Supersonic jet flyby + rapid napalm blast pulses (0.42s)
+	var n: int = int(SAMPLE_RATE * 0.42)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var lp: float = 0.0
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(n)
+		var env: float = sin(PI * t)
+		var jet_freq: float = lerpf(620.0, 160.0, t)
+		phase += jet_freq / float(SAMPLE_RATE)
+		var turbine: float = sin(TAU * phase) * 0.28
+		var raw: float = randf_range(-1.0, 1.0)
+		lp = lerpf(lp, raw, 0.25)
+		var pulse: float = 0.45 + 0.55 * absf(sin(t * PI * 5.0))
+		buf[i] = clampf((turbine + lp * 0.55 * pulse) * env * 0.65, -0.95, 0.95)
+	return _make_wav(buf)
+
+
+func _synth_overboost_on() -> AudioStreamWAV:
+	# Ascending hi-tech overdrive charge sweep (0.24s)
+	var n: int = int(SAMPLE_RATE * 0.24)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(n)
+		var env: float = (1.0 - t * 0.45)
+		var freq: float = lerpf(280.0, 1320.0, t * t)
+		phase += freq / float(SAMPLE_RATE)
+		var tri: float = 1.0 - 4.0 * absf(fmod(phase, 1.0) - 0.5)
+		var sub: float = sin(TAU * phase * 0.5)
+		buf[i] = (tri * 0.55 + sub * 0.45) * env * 0.42
+	return _make_wav(buf)
+
+
+func _synth_plasma_boom() -> AudioStreamWAV:
+	# Deep orbital plasma sub-drop + crystalline shockwave (0.48s)
+	var n: int = int(SAMPLE_RATE * 0.48)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var lp: float = 0.0
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(n)
+		var env: float = exp(-t * 3.2)
+		var sub_f: float = lerpf(160.0, 38.0, pow(t, 0.5))
+		phase += sub_f / float(SAMPLE_RATE)
+		var sub: float = sin(TAU * phase) * 0.55
+		var raw: float = randf_range(-1.0, 1.0)
+		lp = lerpf(lp, raw, 0.22)
+		var shimmer: float = sin(TAU * 980.0 * t * 0.48) * exp(-t * 6.0) * 0.22
+		buf[i] = clampf((sub + lp * 0.45 + shimmer) * env * 0.72, -0.95, 0.95)
 	return _make_wav(buf)
 
 

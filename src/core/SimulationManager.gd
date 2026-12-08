@@ -33,6 +33,11 @@ const FIXED_DT: float = 1.0 / 60.0
 const STARTING_COINS: int = 350
 const STARTING_BASE_HP: int = 20
 const INTER_WAVE_DURATION: float = 12.0
+const ABILITY_COSTS := {
+	"airstrike": 14000.0,
+	"overboost": 26000.0,
+	"plasma_bomb": 42000.0,
+}
 
 var map_data: MapData = null
 var throttler: VisualThrottler = null
@@ -74,6 +79,17 @@ var vfx_floating_texts: Array[Dictionary] = []
 var equipped_gadget: String = ""
 var gadget_used: bool = false
 var overdrive_timer: float = 0.0
+
+## Unlocked special abilities state (charged by normalized damage dealt)
+var unlocked_abilities: Array[String] = []
+var ability_charge: Dictionary = {"airstrike": 0.0, "overboost": 0.0, "plasma_bomb": 0.0}
+var ability_overboost_timer: float = 0.0
+var pending_ability_id: String = ""
+var active_aircraft: Array[Dictionary] = []
+var vfx_screen_flash_timer: float = 0.0
+var _abilities_tex: Texture2D = null
+var _jet_tex: AtlasTexture = null
+var _bomber_tex: AtlasTexture = null
 
 var selected_cell: Vector2i = Vector2i(-1, -1)
 var selected_tower: Tower = null
@@ -177,6 +193,19 @@ func _slice_atlas_regions() -> void:
 	_atlas_regions["proj_%d" % Projectile.Kind.BULLET] = _make_atlas_region(3, 2)
 	_atlas_regions["proj_%d" % Projectile.Kind.MORTAR_SHELL] = _make_atlas_region(4, 2)
 
+	_abilities_tex = load("res://assets/sprites/abilities_atlas.png")
+	if _abilities_tex == null:
+		var ab_img := Image.load_from_file("res://assets/sprites/abilities_atlas.png")
+		if ab_img != null and not ab_img.is_empty():
+			_abilities_tex = ImageTexture.create_from_image(ab_img)
+	if _abilities_tex != null:
+		_jet_tex = AtlasTexture.new()
+		_jet_tex.atlas = _abilities_tex
+		_jet_tex.region = Rect2(0, 32, 64, 32)
+		_bomber_tex = AtlasTexture.new()
+		_bomber_tex.atlas = _abilities_tex
+		_bomber_tex.region = Rect2(64, 32, 64, 32)
+
 
 func _create_pooled_sprite(parent: Node2D) -> Sprite2D:
 	var sp := Sprite2D.new()
@@ -242,6 +271,19 @@ func start_match(p_map: MapData, p_difficulty: String = "Normal", p_gadget: Stri
 	equipped_gadget = p_gadget
 	gadget_used = false
 	overdrive_timer = 0.0
+	ability_overboost_timer = 0.0
+	pending_ability_id = ""
+	active_aircraft.clear()
+	vfx_screen_flash_timer = 0.0
+	ability_charge = {"airstrike": 0.0, "overboost": 0.0, "plasma_bomb": 0.0}
+	unlocked_abilities.clear()
+	if is_inside_tree():
+		var sm := get_node_or_null("/root/SaveManager")
+		if sm != null:
+			var raw_ab: Array = sm.data.get("unlocked_abilities", [])
+			for ab_id in ["airstrike", "overboost", "plasma_bomb"]:
+				if raw_ab.has(ab_id):
+					unlocked_abilities.append(ab_id)
 	selected_cell = Vector2i(-1, -1)
 	selected_tower = null
 
@@ -290,7 +332,7 @@ func _process(delta: float) -> void:
 					break
 
 	_update_vfx(delta)
-	var has_vfx: bool = (not vfx_beams.is_empty() or not vfx_flashes.is_empty() or not vfx_floating_texts.is_empty())
+	var has_vfx: bool = (not vfx_beams.is_empty() or not vfx_flashes.is_empty() or not vfx_floating_texts.is_empty() or not active_aircraft.is_empty() or vfx_screen_flash_timer > 0.0 or not pending_ability_id.is_empty())
 	if not is_paused or has_vfx:
 		queue_redraw()
 
@@ -303,8 +345,13 @@ func step_simulation(dt: float) -> void:
 
 	if overdrive_timer > 0.0:
 		overdrive_timer = maxf(0.0, overdrive_timer - dt)
+	if ability_overboost_timer > 0.0:
+		ability_overboost_timer = maxf(0.0, ability_overboost_timer - dt)
+	if vfx_screen_flash_timer > 0.0:
+		vfx_screen_flash_timer = maxf(0.0, vfx_screen_flash_timer - dt)
 
 	_update_wave_spawner(dt)
+	_update_aircraft(dt)
 	_update_enemies(dt)
 	_update_napalm_zones(dt)
 	_update_towers(dt)
@@ -490,6 +537,7 @@ func _tick_enemy_statuses(e: Enemy, dt: float) -> void:
 				st.tick_timer -= 0.5
 				var res := CombatResolver.resolve_hit(e, st.magnitude * 0.5, CombatResolver.DamageType.TRUE_BURN)
 				telemetry.record_damage(st.source_tower_id, "Mortar", res.hp_damage, res.shield_damage, res.mitigated_damage)
+				_charge_abilities_from_damage(res.hp_damage, res.shield_damage)
 		if st.duration <= 0.0:
 			e.statuses.remove_at(i)
 		i -= 1
@@ -509,6 +557,7 @@ func _update_napalm_zones(dt: float) -> void:
 				if e.active and e.position.distance_squared_to(pos) <= 18.0 * 18.0:
 					var res := CombatResolver.resolve_hit(e, 12.5, CombatResolver.DamageType.TRUE_BURN)
 					telemetry.record_damage(tid, "Mortar", res.hp_damage, res.shield_damage, res.mitigated_damage)
+					_charge_abilities_from_damage(res.hp_damage, res.shield_damage)
 					_check_boss_emp(e)
 		if float(z["timer"]) <= 0.0:
 			napalm_zones.remove_at(i)
@@ -517,6 +566,7 @@ func _update_napalm_zones(dt: float) -> void:
 
 func _update_towers(dt: float) -> void:
 	var overdrive: bool = overdrive_timer > 0.0
+	var boost_5x: bool = ability_overboost_timer > 0.0
 	for t in towers:
 		if t.recoil_timer > 0.0:
 			t.recoil_timer = maxf(0.0, t.recoil_timer - dt)
@@ -538,13 +588,14 @@ func _update_towers(dt: float) -> void:
 			continue
 
 		t.aim_angle = (target.position - t.position).angle()
-		t.cooldown_timer = 1.0 / t.get_rof(target, overdrive)
+		var rof: float = t.get_rof(target, overdrive) * (5.0 if boost_5x else 1.0)
+		t.cooldown_timer = 1.0 / rof
 		t.recoil_timer = 0.08
 		_fire_tower(t, target)
 
 
 func _fire_tower(t: Tower, target: Enemy) -> void:
-	var dmg: float = t.get_damage()
+	var dmg: float = t.get_damage() * (1.50 if ability_overboost_timer > 0.0 else 1.0)
 	match t.class_id:
 		TowerData.ClassId.VULCAN:
 			var armor_pen: float = 0.30 if t.level >= 5 else 0.0
@@ -745,6 +796,7 @@ func _apply_hit_from_proj(p: Projectile, e: Enemy, dmg: float) -> void:
 		var src_tower: Tower = _tower_by_id[p.source_tower_id]
 		src_tower.total_damage_dealt += res.hp_damage + res.shield_damage
 	telemetry.record_damage(p.source_tower_id, p.source_class, res.hp_damage, res.shield_damage, res.mitigated_damage)
+	_charge_abilities_from_damage(res.hp_damage, res.shield_damage)
 	_spawn_floating_dmg(e.position, res.hp_damage + res.shield_damage)
 	_check_boss_emp(e)
 	if res.killed:
@@ -762,6 +814,7 @@ func _apply_direct_hit(
 	var res := CombatResolver.resolve_hit(e, dmg, damage_type, armor_pen, on_water)
 	t.total_damage_dealt += res.hp_damage + res.shield_damage
 	telemetry.record_damage(t.id, t.class_name_str, res.hp_damage, res.shield_damage, res.mitigated_damage)
+	_charge_abilities_from_damage(res.hp_damage, res.shield_damage)
 	_spawn_floating_dmg(e.position, res.hp_damage + res.shield_damage)
 	_check_boss_emp(e)
 	if res.killed:
@@ -917,6 +970,140 @@ func activate_gadget(target_tower: Tower = null) -> bool:
 	return true
 
 
+func debug_grant_coins(amount: int = 1000) -> void:
+	if not OS.is_debug_build() or not match_active:
+		return
+	coins += amount
+	emit_signal("state_changed")
+
+
+func debug_charge_abilities() -> void:
+	if not OS.is_debug_build() or not match_active:
+		return
+	for ab_id in unlocked_abilities:
+		ability_charge[ab_id] = float(ABILITY_COSTS.get(ab_id, 14000.0))
+	emit_signal("state_changed")
+
+
+func debug_jump_to_wave(target_wave: int = 10) -> void:
+	if not OS.is_debug_build() or not match_active:
+		return
+	for e in active_enemies:
+		_enemy_pool.release(e)
+	active_enemies.clear()
+	spawn_queue.clear()
+	current_wave = maxi(0, target_wave - 1)
+	wave_in_progress = false
+	inter_wave_timer = 0.0
+	_start_next_wave()
+
+
+func _charge_abilities_from_damage(hp_dmg: float, shield_dmg: float) -> void:
+	if unlocked_abilities.is_empty():
+		return
+	var total: float = hp_dmg + shield_dmg
+	if total <= 0.0:
+		return
+	var hp_mult: float = maxf(1.0, EnemyData.wave_hp_multiplier(maxi(1, current_wave), difficulty))
+	var norm: float = total / hp_mult
+	for ab_id in unlocked_abilities:
+		var cap: float = float(ABILITY_COSTS.get(ab_id, 14000.0))
+		ability_charge[ab_id] = minf(cap, float(ability_charge.get(ab_id, 0.0)) + norm)
+
+
+func get_ability_progress(ab_id: String) -> float:
+	var cap: float = float(ABILITY_COSTS.get(ab_id, 14000.0))
+	if cap <= 0.0:
+		return 1.0
+	return clampf(float(ability_charge.get(ab_id, 0.0)) / cap, 0.0, 1.0)
+
+
+func is_ability_ready(ab_id: String) -> bool:
+	return unlocked_abilities.has(ab_id) and get_ability_progress(ab_id) >= 1.0
+
+
+func trigger_ability(ab_id: String, target_row: int = -1) -> bool:
+	if not match_active or map_data == null or not is_ability_ready(ab_id):
+		return false
+	ability_charge[ab_id] = 0.0
+	pending_ability_id = ""
+	var map_w: float = float(map_data.width * MapData.TILE_SIZE)
+	var map_h: float = float(map_data.height * MapData.TILE_SIZE)
+
+	match ab_id:
+		"airstrike":
+			var row: int = clampi(target_row if target_row >= 0 else int(map_data.height / 2), 0, map_data.height - 1)
+			var row_y: float = (float(row) + 0.5) * float(MapData.TILE_SIZE)
+			active_aircraft.append({
+				"kind": "airstrike",
+				"pos": Vector2(map_w + 24.0, row_y),
+				"speed": 260.0,
+				"last_bomb_x": map_w + 48.0,
+			})
+			_play_sfx("airstrike_jet")
+		"overboost":
+			ability_overboost_timer = 5.0
+			_play_sfx("overboost_on")
+		"plasma_bomb":
+			active_aircraft.append({
+				"kind": "plasma_bomb",
+				"pos": Vector2(map_w + 32.0, map_h * 0.5),
+				"speed": 150.0,
+				"detonated": false,
+			})
+			_play_sfx("airstrike_jet")
+		_:
+			return false
+	emit_signal("state_changed")
+	return true
+
+
+func _update_aircraft(dt: float) -> void:
+	if active_aircraft.is_empty() or map_data == null:
+		return
+	var map_w: float = float(map_data.width * MapData.TILE_SIZE)
+	var hp_mult: float = maxf(1.0, EnemyData.wave_hp_multiplier(maxi(1, current_wave), difficulty))
+	var i: int = active_aircraft.size() - 1
+	while i >= 0:
+		var ac: Dictionary = active_aircraft[i]
+		var pos: Vector2 = ac["pos"]
+		pos.x -= float(ac["speed"]) * dt
+		ac["pos"] = pos
+
+		if ac["kind"] == "airstrike":
+			var last_x: float = float(ac["last_bomb_x"])
+			if pos.x <= map_w and pos.x >= 0.0 and last_x - pos.x >= float(MapData.TILE_SIZE):
+				ac["last_bomb_x"] = pos.x
+				_add_flash_vfx(pos, 15.0, Color(1.0, 0.45, 0.12, 0.9), 0.25)
+				var bomb_dmg: float = 220.0 * hp_mult
+				for e in active_enemies:
+					if e.active and e.hp > 0.0 and e.position.distance_to(pos) <= 26.0:
+						e.hp = maxf(0.0, e.hp - bomb_dmg)
+				napalm_zones.append({
+					"pos": pos,
+					"timer": 4.0,
+					"tick": 0.25,
+					"tower_id": 0,
+					"dps": 28.0 * hp_mult,
+				})
+		elif ac["kind"] == "plasma_bomb" and not bool(ac["detonated"]):
+			if pos.x <= map_w * 0.5:
+				ac["detonated"] = true
+				vfx_screen_flash_timer = 0.65
+				_play_sfx("plasma_boom")
+				var plasma_dmg: float = 450.0 * hp_mult
+				for e in active_enemies:
+					if e.active and e.hp > 0.0:
+						e.shield = 0.0
+						e.hp = maxf(0.0, e.hp - plasma_dmg)
+						if e.hp > 0.0:
+							e.apply_status(StatusEffect.Type.EMP_STUN, 3.0, 1.0)
+
+		if pos.x < -48.0:
+			active_aircraft.remove_at(i)
+		i -= 1
+
+
 func sell_tower(t: Tower) -> int:
 	if t == null:
 		return 0
@@ -1018,13 +1205,20 @@ func _draw() -> void:
 			draw_line(c_pt, c_pt + corner[1] * blen, sel_col, 1.6)
 			draw_line(c_pt, c_pt + corner[2] * blen, sel_col, 1.6)
 
+	if pending_ability_id == "airstrike" and selected_cell.y >= 0:
+		var row_y: float = float(selected_cell.y) * ts
+		draw_rect(Rect2(0.0, row_y, float(map_data.width) * ts, ts), Color(1.0, 0.35, 0.15, 0.22), true)
+		draw_rect(Rect2(0.0, row_y, float(map_data.width) * ts, ts), Color(1.0, 0.55, 0.20, 0.85), false, 1.2)
+
 	# 2. Napalm zones
 	for z in napalm_zones:
 		draw_circle(z["pos"], 14.0, Color(1.0, 0.38, 0.1, 0.35))
 
-	# 3. Dynamic turret overlays (Tesla crackling arcs, EMP, range rings)
+	# 3. Dynamic turret overlays (Tesla crackling arcs, EMP, Overboost, range rings)
 	for t in towers:
 		var p: Vector2 = t.position
+		if ability_overboost_timer > 0.0:
+			draw_arc(p, 8.5 + sin(_sim_time * 16.0) * 1.2, 0.0, TAU, 20, Color(0.0, 0.90, 1.0, 0.85), 1.4)
 		if t.class_id == TowerData.ClassId.TESLA and allow_idle:
 			var arc_phase: float = _sim_time * 18.0 + float(t.id) * 1.7
 			for a_idx in range(2):
@@ -1046,7 +1240,7 @@ func _draw() -> void:
 		if sm != null and sm.has_method("get_range_multiplier"):
 			r_tiles *= float(sm.call("get_range_multiplier"))
 		if map_data.get_tile(preview_cell) == MapData.TileType.ELEVATED:
-			r_tiles *= 1.25
+			r_tiles *= 1.10
 		var r_px: float = r_tiles * ts
 		draw_circle(p_center, r_px, Color(0.25, 0.90, 1.0, 0.10))
 		draw_arc(p_center, r_px, 0.0, TAU, 40, Color(0.25, 0.90, 1.0, 0.78), 1.2)
@@ -1076,6 +1270,22 @@ func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
 	for ft in vfx_floating_texts:
 		draw_string(font, ft["pos"], ft["text"], HORIZONTAL_ALIGNMENT_CENTER, -1, 8, Color(1.0, 0.95, 0.65))
+
+	# 6. Futuristic Anime Aircraft & Full-Screen Plasma Shockwave
+	for ac in active_aircraft:
+		var apos: Vector2 = ac["pos"]
+		if ac["kind"] == "airstrike" and _jet_tex != null:
+			draw_texture_rect(_jet_tex, Rect2(apos - Vector2(18, 9), Vector2(36, 18)), false)
+		elif ac["kind"] == "plasma_bomb" and _bomber_tex != null:
+			draw_texture_rect(_bomber_tex, Rect2(apos - Vector2(26, 13), Vector2(52, 26)), false)
+
+	if vfx_screen_flash_timer > 0.0:
+		var alpha: float = clampf(vfx_screen_flash_timer / 0.65, 0.0, 1.0)
+		var map_w: float = float(map_data.width * MapData.TILE_SIZE)
+		var map_h: float = float(map_data.height * MapData.TILE_SIZE)
+		draw_rect(Rect2(Vector2(-64, -64), Vector2(map_w + 128, map_h + 128)), Color(0.55, 0.95, 1.0, alpha * 0.62), true)
+		var wave_r: float = (1.0 - alpha) * maxf(map_w, map_h) * 0.75
+		draw_arc(Vector2(map_w * 0.5, map_h * 0.5), wave_r, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, alpha), 3.0)
 
 
 func set_build_preview(cell: Vector2i, class_id: int) -> void:

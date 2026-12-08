@@ -104,6 +104,29 @@
       { "tier": 4, "cost_dc": 30, "bonus_pct": 20 },
       { "tier": 5, "cost_dc": 35, "bonus_pct": 25 }
     ],
+    "abilities": [
+      {
+        "id": "airstrike",
+        "name": "AIRSTRIKE",
+        "cost_dc": 25,
+        "charge_hp": 14000,
+        "description": "Tap a row: supersonic jet carpet-bombs the line with Napalm (4s burn)."
+      },
+      {
+        "id": "overboost",
+        "name": "OVERBOOST 5X",
+        "cost_dc": 35,
+        "charge_hp": 26000,
+        "description": "All turrets fire at 5.0x RoF and +50% DMG for 5.0 seconds."
+      },
+      {
+        "id": "plasma_bomb",
+        "name": "PLASMA BOMB",
+        "cost_dc": 50,
+        "charge_hp": 42000,
+        "description": "Heavy bomber drops a full-screen plasma blast: strips shields, massive DMG & 3s stun."
+      }
+    ],
     "themes": [
       {
         "id": "patrol_orange",

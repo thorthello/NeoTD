@@ -31,7 +31,15 @@ var _sfx_pct: Label = null
 var _bgm_toggle: Button = null
 var _bgm_slider: HSlider = null
 var _bgm_pct: Label = null
+var _dev_row: HBoxContainer = null
+var _sim: SimulationManager = null
 var _syncing: bool = false
+
+
+func bind_simulation(p_sim: SimulationManager) -> void:
+	_sim = p_sim
+	if _dev_row != null:
+		_dev_row.visible = OS.is_debug_build() and (_sim != null)
 
 
 func _ready() -> void:
@@ -46,6 +54,8 @@ func _ready() -> void:
 func open() -> void:
 	_update_layout_bounds()
 	sync_from_audio_manager()
+	if _dev_row != null:
+		_dev_row.visible = OS.is_debug_build() and (_sim != null)
 	visible = true
 
 
@@ -215,6 +225,46 @@ func _build_ui() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(spacer)
+
+	if OS.is_debug_build():
+		_dev_row = HBoxContainer.new()
+		_dev_row.visible = (_sim != null)
+		_dev_row.add_theme_constant_override("separation", 4)
+		vbox.add_child(_dev_row)
+
+		var dev_coins := Button.new()
+		dev_coins.text = "[ +1000 C ]"
+		dev_coins.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dev_coins.add_theme_font_size_override("font_size", 7)
+		dev_coins.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_upgrade")
+			if _sim != null:
+				_sim.debug_grant_coins(1000)
+		)
+		_dev_row.add_child(dev_coins)
+
+		var dev_ab := Button.new()
+		dev_ab.text = "[ CHARGE SKILLS ]"
+		dev_ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dev_ab.add_theme_font_size_override("font_size", 7)
+		dev_ab.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_upgrade")
+			if _sim != null:
+				_sim.debug_charge_abilities()
+		)
+		_dev_row.add_child(dev_ab)
+
+		var dev_w10 := Button.new()
+		dev_w10.text = "[ WAVE 10 ]"
+		dev_w10.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dev_w10.add_theme_font_size_override("font_size", 7)
+		dev_w10.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			close()
+			if _sim != null:
+				_sim.debug_jump_to_wave(10)
+		)
+		_dev_row.add_child(dev_w10)
 
 	var close_btn := Button.new()
 	close_btn.text = "[ CLOSE ]"

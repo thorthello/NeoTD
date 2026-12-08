@@ -28,6 +28,11 @@ const ATLAS_PATH: String = "res://assets/sprites/neotd_atlas.png"
 
 var _dc_label: Label = null
 var _items_box: VBoxContainer = null
+var _reset_btn: Button = null
+var _confirm_modal: Control = null
+var _confirm_title: Label = null
+var _confirm_msg: Label = null
+var _confirm_callback: Callable = Callable()
 var _defs: Dictionary = {}
 var _icons: Dictionary = {}
 
@@ -75,6 +80,19 @@ func _slice_icons() -> void:
 				comp.blend_rect(atlas_img, Rect2i(int(t_cols[tk]) * 32, 3 * 32, 32, 32), Vector2i.ZERO)
 				_icons["turret_%s" % tk] = ImageTexture.create_from_image(comp)
 
+	var ab_tex: Texture2D = load("res://assets/sprites/abilities_atlas.png")
+	if ab_tex == null:
+		var ab_img := Image.load_from_file("res://assets/sprites/abilities_atlas.png")
+		if ab_img != null and not ab_img.is_empty():
+			ab_tex = ImageTexture.create_from_image(ab_img)
+	if ab_tex != null:
+		var ab_names := ["airstrike", "overboost", "plasma_bomb"]
+		for i in range(ab_names.size()):
+			var at := AtlasTexture.new()
+			at.atlas = ab_tex
+			at.region = Rect2(i * 32, 0, 32, 32)
+			_icons["ability_%s" % ab_names[i]] = at
+
 
 func _build_ui() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
@@ -119,11 +137,37 @@ func _build_ui() -> void:
 	_dc_label.add_theme_color_override("font_color", Color("#00e5ff"))
 	header.add_child(_dc_label)
 
+	if OS.is_debug_build():
+		var dev_dc_btn := Button.new()
+		dev_dc_btn.text = "[ +500 DC ]"
+		dev_dc_btn.tooltip_text = "Debug Sandbox: Grant +500 Data Cores"
+		dev_dc_btn.custom_minimum_size = Vector2(68, 20)
+		dev_dc_btn.add_theme_font_size_override("font_size", 8)
+		_style_action_btn(dev_dc_btn, Color("#00e5ff"))
+		dev_dc_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_upgrade")
+			SaveManager.add_data_cores(500)
+			refresh()
+		)
+		header.add_child(dev_dc_btn)
+
+	_reset_btn = Button.new()
+	_reset_btn.text = "[ RESET ]"
+	_reset_btn.tooltip_text = "Reset all skills and refund spent Data Cores"
+	_reset_btn.custom_minimum_size = Vector2(58, 20)
+	_reset_btn.add_theme_font_size_override("font_size", 8)
+	_style_action_btn(_reset_btn, Color("#d93829"))
+	_reset_btn.pressed.connect(_on_reset_pressed)
+	header.add_child(_reset_btn)
+
 	var back_btn := Button.new()
 	back_btn.text = "[ BACK ]"
 	back_btn.custom_minimum_size = Vector2(58, 20)
 	back_btn.add_theme_font_size_override("font_size", 8)
-	back_btn.pressed.connect(func() -> void: emit_signal("back_requested"))
+	back_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		emit_signal("back_requested")
+	)
 	header.add_child(back_btn)
 
 	var scroll := ScrollContainer.new()
@@ -138,15 +182,129 @@ func _build_ui() -> void:
 	_items_box.add_theme_constant_override("separation", 6)
 	scroll.add_child(_items_box)
 
+	_build_confirm_modal()
+
+
+func _build_confirm_modal() -> void:
+	_confirm_modal = Control.new()
+	_confirm_modal.visible = false
+	_confirm_modal.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_confirm_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_confirm_modal)
+
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	backdrop.color = Color(0.03, 0.05, 0.08, 0.78)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_confirm_modal.add_child(backdrop)
+
+	var safe_mc := MarginContainer.new()
+	safe_mc.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	safe_mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_confirm_modal.add_child(safe_mc)
+	if get_viewport() != null:
+		SafeAreaHelper.apply_to_margin_container(safe_mc, get_viewport())
+
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe_mc.add_child(center)
+
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#131920")
+	sb.border_color = Color("#e09f24")
+	sb.set_border_width_all(2)
+	sb.set_content_margin_all(10)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.custom_minimum_size = Vector2(280, 110)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	panel.add_child(vbox)
+
+	_confirm_title = Label.new()
+	_confirm_title.text = "CONFIRM?"
+	_confirm_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_confirm_title.add_theme_font_size_override("font_size", 10)
+	_confirm_title.add_theme_color_override("font_color", Color("#e09f24"))
+	vbox.add_child(_confirm_title)
+
+	_confirm_msg = Label.new()
+	_confirm_msg.text = ""
+	_confirm_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_confirm_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_confirm_msg.add_theme_font_size_override("font_size", 8)
+	_confirm_msg.add_theme_color_override("font_color", Color("#d8e2ef"))
+	vbox.add_child(_confirm_msg)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(btn_row)
+
+	var yes_btn := Button.new()
+	yes_btn.text = "[ YES ]"
+	yes_btn.custom_minimum_size = Vector2(84, 24)
+	yes_btn.add_theme_font_size_override("font_size", 9)
+	_style_action_btn(yes_btn, Color("#38d973"))
+	yes_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_upgrade")
+		_confirm_modal.visible = false
+		if _confirm_callback.is_valid():
+			_confirm_callback.call()
+		_confirm_callback = Callable()
+	)
+	btn_row.add_child(yes_btn)
+
+	var no_btn := Button.new()
+	no_btn.text = "[ NO ]"
+	no_btn.custom_minimum_size = Vector2(84, 24)
+	no_btn.add_theme_font_size_override("font_size", 9)
+	_style_action_btn(no_btn, Color("#d93829"))
+	no_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		_confirm_modal.visible = false
+		_confirm_callback = Callable()
+	)
+	btn_row.add_child(no_btn)
+
+
+func _open_confirm(title_text: String, msg_text: String, on_confirm: Callable) -> void:
+	if _confirm_modal == null:
+		return
+	_confirm_title.text = title_text
+	_confirm_msg.text = msg_text
+	_confirm_callback = on_confirm
+	_confirm_modal.visible = true
+
+
+func _on_reset_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	var refund: int = SaveManager.calculate_hangar_refund(_defs)
+	_open_confirm(
+		"RESET HANGAR SKILLS?",
+		"Refund all %d DC spent and clear all unlocked skills?" % refund,
+		func() -> void:
+			SaveManager.reset_hangar_unlocks(_defs)
+			refresh()
+	)
+
 
 func refresh() -> void:
 	if _dc_label == null:
 		return
 	_dc_label.text = "%d DC" % SaveManager.get_data_cores()
+	if _reset_btn != null:
+		_reset_btn.disabled = not SaveManager.has_any_hangar_unlocks()
 	for c in _items_box.get_children():
 		c.queue_free()
 
 	_add_range_section()
+	_add_section("SPECIAL ABILITIES (ACTIVE IN BATTLE)", "unlocked_abilities", _defs.get("abilities", []), "ability")
 	_add_section("TARGETING AI CHIPS", "unlocked_ai_chips", _defs.get("ai_chips", []), "ai")
 	_add_section("FIELD GADGETS (1 EQUIP / MATCH)", "unlocked_gadgets", _defs.get("gadgets", []), "gadget")
 	_add_section("LV 5B SIDEGRADES", "unlocked_sidegrades", _defs.get("sidegrades", []), "sidegrade")
@@ -235,9 +393,14 @@ func _add_range_section() -> void:
 		if can_afford:
 			_style_action_btn(btn, Color("#e09f24"))
 		btn.pressed.connect(func() -> void:
-			AudioManager.play_sfx("ui_upgrade")
-			SaveManager.purchase_range_tier(next_cost)
-			refresh()
+			AudioManager.play_sfx("ui_click")
+			_open_confirm(
+				"CONFIRM PURCHASE?",
+				"Unlock RANGE AMPLIFIER TIER %d (+%d%%) for %d DC?" % [tier + 1, (tier + 1) * 5, next_cost],
+				func() -> void:
+					SaveManager.purchase_range_tier(next_cost)
+					refresh()
+			)
 		)
 	row.add_child(btn)
 
@@ -353,14 +516,24 @@ func _add_section(title: String, save_cat: String, entries: Array, kind: String)
 			if can_afford:
 				_style_action_btn(btn, Color("#e09f24"))
 			btn.pressed.connect(func() -> void:
-				SaveManager.purchase_unlock(save_cat, item_id, cost)
-				refresh()
+				AudioManager.play_sfx("ui_click")
+				_open_confirm(
+					"CONFIRM PURCHASE?",
+					"Unlock %s for %d DC?" % [String(item["name"]), cost],
+					func() -> void:
+						SaveManager.purchase_unlock(save_cat, item_id, cost)
+						refresh()
+				)
 			)
 		row.add_child(btn)
 
 
 func _resolve_item_icon(kind: String, item: Dictionary) -> Texture2D:
-	if kind == "sidegrade":
+	if kind == "ability":
+		var ab_id: String = String(item.get("id", ""))
+		if _icons.has("ability_%s" % ab_id):
+			return _icons["ability_%s" % ab_id]
+	elif kind == "sidegrade":
 		var tw: String = String(item.get("tower", "vulcan"))
 		if _icons.has("turret_%s" % tw):
 			return _icons["turret_%s" % tw]

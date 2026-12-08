@@ -48,6 +48,10 @@ func _on_tile_tapped(world_pos: Vector2) -> void:
 	var cell: Vector2i = sim.map_data.world_to_cell(world_pos)
 	if not sim.map_data.in_bounds(cell):
 		return
+	if sim.pending_ability_id == "airstrike":
+		sim.trigger_ability("airstrike", cell.y)
+		sim.queue_redraw()
+		return
 	sim.selected_cell = cell
 	if sim.tower_by_cell.has(cell):
 		sim.selected_tower = sim.tower_by_cell[cell]
