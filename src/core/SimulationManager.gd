@@ -598,7 +598,7 @@ func _fire_tower(t: Tower, target: Enemy) -> void:
 	var dmg: float = t.get_damage() * (1.50 if ability_overboost_timer > 0.0 else 1.0)
 	match t.class_id:
 		TowerData.ClassId.VULCAN:
-			var armor_pen: float = 0.30 if t.level >= 5 else 0.0
+			var armor_pen: float = clampf((0.30 if t.level >= 5 else 0.0) + t.mod_armor_pen_add, 0.0, 0.90)
 			_spawn_bullet(t, target, dmg, armor_pen)
 			_play_sfx("vulcan_fire", 0.05)
 			if t.level >= 5 and t.is_sidegrade_5b:
@@ -626,7 +626,7 @@ func _fire_tower(t: Tower, target: Enemy) -> void:
 				if proj_len >= 0.0 and proj_len <= max_len:
 					var perp: float = absf(rel.cross(dir))
 					if perp <= e.radius + 4.0:
-						_apply_direct_hit(t, e, dmg, CombatResolver.DamageType.PHYSICAL, 0.0)
+						_apply_direct_hit(t, e, dmg, CombatResolver.DamageType.PHYSICAL, t.mod_armor_pen_add)
 						if t.level >= 5:
 							e.apply_status(StatusEffect.Type.SHATTERED_ARMOR, 3.0, 0.25, t.id)
 							if t.is_sidegrade_5b:
@@ -648,6 +648,9 @@ func _fire_tower(t: Tower, target: Enemy) -> void:
 			p.source_class = t.class_name_str
 			p.damage = dmg
 			p.damage_type = CombatResolver.DamageType.EXPLOSIVE
+			p.armor_ignore = t.mod_armor_pen_add
+			p.shield_dmg_mult = t.mod_shield_dmg_mult
+			p.armor_dmg_mult = t.mod_armor_dmg_mult
 			p.aoe_radius_px = aoe_tiles * float(MapData.TILE_SIZE)
 			p.leave_napalm = (t.level >= 5)
 			p.start_pos = t.position
@@ -670,7 +673,7 @@ func _fire_tower(t: Tower, target: Enemy) -> void:
 			var freeze_pulse: bool = (t.level >= 5 and (t.frost_pulse_counter % 4) == 0)
 			for e in active_enemies:
 				if e.active and t.position.distance_squared_to(e.position) <= r_sq:
-					_apply_direct_hit(t, e, dmg, CombatResolver.DamageType.CRYO, 0.0)
+					_apply_direct_hit(t, e, dmg, CombatResolver.DamageType.CRYO, t.mod_armor_pen_add)
 					e.apply_status(StatusEffect.Type.SLOW, 1.2, slow_val, t.id)
 					if t.level >= 4:
 						e.apply_status(StatusEffect.Type.ARMOR_REDUCTION, 1.2, 0.15, t.id)
@@ -728,6 +731,8 @@ func _spawn_bullet(t: Tower, target: Enemy, dmg: float, armor_pen: float) -> voi
 	p.damage = dmg
 	p.damage_type = CombatResolver.DamageType.PHYSICAL
 	p.armor_ignore = armor_pen
+	p.shield_dmg_mult = t.mod_shield_dmg_mult
+	p.armor_dmg_mult = t.mod_armor_dmg_mult
 	p.position = t.position
 	p.target_enemy = target
 	p.target_pos = target.position
@@ -791,7 +796,7 @@ func _detonate_mortar(p: Projectile) -> void:
 
 
 func _apply_hit_from_proj(p: Projectile, e: Enemy, dmg: float) -> void:
-	var res := CombatResolver.resolve_hit(e, dmg, p.damage_type, p.armor_ignore, false)
+	var res := CombatResolver.resolve_hit(e, dmg, p.damage_type, p.armor_ignore, false, p.shield_dmg_mult, p.armor_dmg_mult)
 	if _tower_by_id.has(p.source_tower_id):
 		var src_tower: Tower = _tower_by_id[p.source_tower_id]
 		src_tower.total_damage_dealt += res.hp_damage + res.shield_damage
@@ -811,7 +816,7 @@ func _apply_direct_hit(
 	armor_pen: float,
 	on_water: bool = false
 ) -> void:
-	var res := CombatResolver.resolve_hit(e, dmg, damage_type, armor_pen, on_water)
+	var res := CombatResolver.resolve_hit(e, dmg, damage_type, armor_pen, on_water, t.mod_shield_dmg_mult, t.mod_armor_dmg_mult)
 	t.total_damage_dealt += res.hp_damage + res.shield_damage
 	telemetry.record_damage(t.id, t.class_name_str, res.hp_damage, res.shield_damage, res.mitigated_damage)
 	_charge_abilities_from_damage(res.hp_damage, res.shield_damage)

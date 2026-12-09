@@ -33,6 +33,8 @@ var source_class: String = "Vulcan"
 var damage: float = 0.0
 var damage_type: int = CombatResolver.DamageType.PHYSICAL
 var armor_ignore: float = 0.0
+var shield_dmg_mult: float = 1.0
+var armor_dmg_mult: float = 1.0
 var aoe_radius_px: float = 0.0
 var leave_napalm: bool = false
 
@@ -53,6 +55,8 @@ func reset() -> void:
 	source_tower_id = -1
 	damage = 0.0
 	armor_ignore = 0.0
+	shield_dmg_mult = 1.0
+	armor_dmg_mult = 1.0
 	aoe_radius_px = 0.0
 	leave_napalm = false
 	target_enemy = null

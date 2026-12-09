@@ -691,6 +691,10 @@ func _build_codex_modal() -> void:
 
 func _build_settings_modal() -> void:
 	_settings_overlay = SettingsModal.new()
+	_settings_overlay.save_imported.connect(func() -> void:
+		if _dc_label != null:
+			_dc_label.text = "%d DC" % SaveManager.get_data_cores()
+	)
 	add_child(_settings_overlay)
 
 

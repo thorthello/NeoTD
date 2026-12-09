@@ -44,6 +44,13 @@ var on_energy_core: bool = false
 var total_invested: int = 0
 var total_damage_dealt: float = 0.0
 
+var mod_damage_mult: float = 1.0
+var mod_rof_mult: float = 1.0
+var mod_range_mult: float = 1.0
+var mod_armor_pen_add: float = 0.0
+var mod_shield_dmg_mult: float = 1.0
+var mod_armor_dmg_mult: float = 1.0
+
 var cooldown_timer: float = 0.0
 var emp_timer: float = 0.0
 var frost_pulse_counter: int = 0
@@ -72,6 +79,13 @@ func configure(p_id: int, p_class_id: int, p_cell: Vector2i, map_data: MapData) 
 
 	total_invested = int(def["build_cost"])
 	total_damage_dealt = 0.0
+	mod_damage_mult = 1.0
+	mod_rof_mult = 1.0
+	mod_range_mult = 1.0
+	mod_armor_pen_add = 0.0
+	mod_shield_dmg_mult = 1.0
+	mod_armor_dmg_mult = 1.0
+	_apply_saved_loadout()
 	cooldown_timer = 0.0
 	emp_timer = 0.0
 	frost_pulse_counter = 0
@@ -95,7 +109,7 @@ func get_damage() -> float:
 	var base_dmg: float = float(def["damage"][level - 1])
 	if on_energy_core:
 		base_dmg *= 1.10
-	return base_dmg
+	return base_dmg * mod_damage_mult
 
 
 func get_rof(target: Enemy = null, overdrive_active: bool = false) -> float:
@@ -107,7 +121,7 @@ func get_rof(target: Enemy = null, overdrive_active: bool = false) -> float:
 			rof *= 1.25
 	if overdrive_active:
 		rof *= 1.50
-	return rof
+	return rof * mod_rof_mult
 
 
 func get_range_px() -> float:
@@ -120,7 +134,58 @@ func get_range_px() -> float:
 			tiles *= float(sm.call("get_range_multiplier"))
 	if on_elevated:
 		tiles *= 1.10
+	tiles *= mod_range_mult
 	return tiles * float(MapData.TILE_SIZE)
+
+
+func _apply_saved_loadout() -> void:
+	var ml := Engine.get_main_loop()
+	if not (ml is SceneTree):
+		return
+	var sm := (ml as SceneTree).root.get_node_or_null("SaveManager")
+	if sm == null:
+		return
+	var tk: String = class_id_to_key(class_id)
+	if sm.has_method("get_tower_mod_summary"):
+		var s: Dictionary = sm.call("get_tower_mod_summary", tk)
+		mod_damage_mult = float(s.get("damage_mult", 1.0))
+		mod_rof_mult = float(s.get("rof_mult", 1.0))
+		mod_range_mult = float(s.get("range_mult", 1.0))
+		mod_armor_pen_add = float(s.get("armor_pen_add", 0.0))
+		mod_shield_dmg_mult = float(s.get("shield_dmg_mult", 1.0))
+		mod_armor_dmg_mult = float(s.get("armor_dmg_mult", 1.0))
+	if sm.has_method("get_tower_default_ai"):
+		var ai_id: String = String(sm.call("get_tower_default_ai", tk))
+		if ai_id == "default" or (sm.has_method("is_unlocked") and sm.call("is_unlocked", "unlocked_ai_chips", ai_id)):
+			ai_chip = ai_id_to_enum(ai_id)
+
+
+static func class_id_to_key(p_class_id: int) -> String:
+	match p_class_id:
+		TowerData.ClassId.VULCAN:
+			return "vulcan"
+		TowerData.ClassId.RAILGUN:
+			return "railgun"
+		TowerData.ClassId.MORTAR:
+			return "mortar"
+		TowerData.ClassId.FROST:
+			return "frost"
+		TowerData.ClassId.TESLA:
+			return "tesla"
+	return "vulcan"
+
+
+static func ai_id_to_enum(ai_id: String) -> int:
+	match ai_id:
+		"breaker":
+			return AIChip.BREAKER
+		"shatter":
+			return AIChip.SHATTER
+		"cluster":
+			return AIChip.CLUSTER
+		"no_chill":
+			return AIChip.NO_CHILL
+	return AIChip.DEFAULT
 
 
 func get_min_range_px() -> float:

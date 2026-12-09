@@ -40,7 +40,9 @@ static func resolve_hit(
 	base_damage: float,
 	damage_type: int,
 	armor_ignore_ratio: float = 0.0,
-	on_water_tile: bool = false
+	on_water_tile: bool = false,
+	shield_dmg_mult: float = 1.0,
+	armor_dmg_mult: float = 1.0
 ) -> HitResult:
 	var result := HitResult.new()
 	if enemy == null or not enemy.active or base_damage <= 0.0:
@@ -65,11 +67,12 @@ static func resolve_hit(
 		damage_type == DamageType.TESLA or damage_type == DamageType.TRUE_BURN
 	)
 	if not bypasses_shield and enemy.shield > 0.0:
-		var absorbed: float = minf(enemy.shield, working_damage)
+		var effective_shield_dmg: float = working_damage * maxf(0.25, shield_dmg_mult)
+		var absorbed: float = minf(enemy.shield, effective_shield_dmg)
 		enemy.shield -= absorbed
 		enemy.shield_regen_timer = 4.0
 		result.shield_damage = absorbed
-		working_damage -= absorbed
+		working_damage -= absorbed / maxf(0.25, shield_dmg_mult)
 		if working_damage <= 0.001:
 			return result
 
@@ -84,6 +87,8 @@ static func resolve_hit(
 			base_armor = maxf(0.0, base_armor - enemy.get_status_magnitude(StatusEffect.Type.ARMOR_REDUCTION))
 		var effective_armor: float = clampf(base_armor * (1.0 - armor_ignore_ratio), 0.0, 0.95)
 		var post_armor: float = maxf(working_damage * (1.0 - effective_armor), working_damage * 0.15)
+		if base_armor > 0.0:
+			post_armor *= maxf(0.25, armor_dmg_mult)
 		result.mitigated_damage = maxf(0.0, working_damage - post_armor)
 		final_hp_damage = post_armor
 

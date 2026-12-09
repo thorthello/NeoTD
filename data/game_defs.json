@@ -127,6 +127,56 @@
         "description": "Heavy bomber drops a full-screen plasma blast: strips shields, massive DMG & 3s stun."
       }
     ],
+    "turret_mods": [
+      {
+        "id": "heavy_cal",
+        "name": "HEAVY CALIBRATION",
+        "pair": "core",
+        "cost_dc": 20,
+        "description": "+20% Damage, -15% Fire Rate. Stackable up to 4x per turret.",
+        "modifiers": { "damage_pct": 0.20, "rof_pct": -0.15 }
+      },
+      {
+        "id": "rapid_cycler",
+        "name": "RAPID CYCLER",
+        "pair": "core",
+        "cost_dc": 20,
+        "description": "+20% Fire Rate, -15% Damage. Stackable up to 4x per turret.",
+        "modifiers": { "rof_pct": 0.20, "damage_pct": -0.15 }
+      },
+      {
+        "id": "long_barrel",
+        "name": "LONG BARREL OPTICS",
+        "pair": "optics",
+        "cost_dc": 20,
+        "description": "+15% Range, -10% Damage. Stackable up to 4x per turret.",
+        "modifiers": { "range_pct": 0.15, "damage_pct": -0.10 }
+      },
+      {
+        "id": "overcharged_coils",
+        "name": "OVERCHARGED COILS",
+        "pair": "optics",
+        "cost_dc": 20,
+        "description": "+10% Damage, -15% Range. Stackable up to 4x per turret.",
+        "modifiers": { "damage_pct": 0.10, "range_pct": -0.15 }
+      },
+      {
+        "id": "armor_piercer",
+        "name": "ARMOR PIERCER",
+        "pair": "payload",
+        "cost_dc": 25,
+        "description": "+20% Armor Penetration, -15% DMG vs Shields. Stackable 4x.",
+        "modifiers": { "armor_pen_add": 0.20, "shield_dmg_pct": -0.15 }
+      },
+      {
+        "id": "shield_breaker",
+        "name": "SHIELD BREAKER",
+        "pair": "payload",
+        "cost_dc": 25,
+        "description": "+30% DMG vs Shields, -10% DMG vs Armor. Stackable 4x.",
+        "modifiers": { "shield_dmg_pct": 0.30, "armor_dmg_pct": -0.10 }
+      }
+    ],
     "themes": [
       {
         "id": "patrol_orange",

@@ -22,6 +22,7 @@ extends Control
 ## so it stays dead-center across all desktop and mobile aspect ratios.
 
 signal closed
+signal save_imported
 
 var _safe_margin: MarginContainer = null
 var _panel: PanelContainer = null
@@ -32,6 +33,12 @@ var _bgm_toggle: Button = null
 var _bgm_slider: HSlider = null
 var _bgm_pct: Label = null
 var _dev_row: HBoxContainer = null
+var _backup_box: VBoxContainer = null
+var _backup_status: Label = null
+var _confirm_row: HBoxContainer = null
+var _pending_import: Dictionary = {}
+var _export_dialog: FileDialog = null
+var _import_dialog: FileDialog = null
 var _sim: SimulationManager = null
 var _syncing: bool = false
 
@@ -40,6 +47,9 @@ func bind_simulation(p_sim: SimulationManager) -> void:
 	_sim = p_sim
 	if _dev_row != null:
 		_dev_row.visible = OS.is_debug_build() and (_sim != null)
+	if _backup_box != null:
+		_backup_box.visible = (_sim == null)
+	_update_layout_bounds()
 
 
 func _ready() -> void:
@@ -56,6 +66,14 @@ func open() -> void:
 	sync_from_audio_manager()
 	if _dev_row != null:
 		_dev_row.visible = OS.is_debug_build() and (_sim != null)
+	if _backup_box != null:
+		_backup_box.visible = (_sim == null)
+	if _backup_status != null:
+		_backup_status.text = "SAVE DATA // BACKUP (.JSON)"
+		_backup_status.add_theme_color_override("font_color", Color("#e09f24"))
+	if _confirm_row != null:
+		_confirm_row.visible = false
+	_pending_import = {}
 	visible = true
 
 
@@ -76,7 +94,8 @@ func _update_layout_bounds() -> void:
 		if vp_size.x <= 0.0 or vp_size.y <= 0.0:
 			vp_size = Vector2(480.0, 270.0)
 		var target_w: float = minf(vp_size.x * 0.78, 360.0)
-		var target_h: float = minf(vp_size.y * 0.72, 160.0)
+		var base_h: float = 195.0 if (_sim == null) else 160.0
+		var target_h: float = minf(vp_size.y * 0.82, base_h)
 		_panel.custom_minimum_size = Vector2(target_w, target_h)
 
 
@@ -226,6 +245,103 @@ func _build_ui() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(spacer)
 
+	# Save Data Backup section (visible in MainMenu only, _sim == null)
+	_backup_box = VBoxContainer.new()
+	_backup_box.visible = (_sim == null)
+	_backup_box.add_theme_constant_override("separation", 4)
+	vbox.add_child(_backup_box)
+
+	_backup_status = Label.new()
+	_backup_status.text = "SAVE DATA // BACKUP (.JSON)"
+	_backup_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_backup_status.add_theme_font_size_override("font_size", 7)
+	_backup_status.add_theme_color_override("font_color", Color("#e09f24"))
+	_backup_box.add_child(_backup_status)
+
+	var backup_btns := HBoxContainer.new()
+	backup_btns.add_theme_constant_override("separation", 6)
+	_backup_box.add_child(backup_btns)
+
+	var exp_btn := Button.new()
+	exp_btn.text = "[ EXPORT .JSON ]"
+	exp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exp_btn.custom_minimum_size = Vector2(0, 20)
+	exp_btn.add_theme_font_size_override("font_size", 7)
+	exp_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		if _confirm_row != null:
+			_confirm_row.visible = false
+		if _export_dialog != null:
+			_export_dialog.current_file = "neotd_backup.json"
+			_export_dialog.popup_centered_ratio(0.75)
+	)
+	backup_btns.add_child(exp_btn)
+
+	var imp_btn := Button.new()
+	imp_btn.text = "[ IMPORT .JSON ]"
+	imp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	imp_btn.custom_minimum_size = Vector2(0, 20)
+	imp_btn.add_theme_font_size_override("font_size", 7)
+	imp_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		if _confirm_row != null:
+			_confirm_row.visible = false
+		if _import_dialog != null:
+			_import_dialog.popup_centered_ratio(0.75)
+	)
+	backup_btns.add_child(imp_btn)
+
+	_confirm_row = HBoxContainer.new()
+	_confirm_row.visible = false
+	_confirm_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_confirm_row.add_theme_constant_override("separation", 6)
+	_backup_box.add_child(_confirm_row)
+
+	var yes_btn := Button.new()
+	yes_btn.text = "[ YES, OVERWRITE ]"
+	yes_btn.custom_minimum_size = Vector2(96, 20)
+	yes_btn.add_theme_font_size_override("font_size", 7)
+	yes_btn.pressed.connect(func() -> void:
+		if not _pending_import.is_empty():
+			SaveManager.apply_imported_data(_pending_import)
+			_pending_import = {}
+			_confirm_row.visible = false
+			_backup_status.text = "Backup restored successfully!"
+			_backup_status.add_theme_color_override("font_color", Color("#38d973"))
+			AudioManager.play_sfx("ui_upgrade")
+			emit_signal("save_imported")
+	)
+	_confirm_row.add_child(yes_btn)
+
+	var no_btn := Button.new()
+	no_btn.text = "[ CANCEL ]"
+	no_btn.custom_minimum_size = Vector2(68, 20)
+	no_btn.add_theme_font_size_override("font_size", 7)
+	no_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		_pending_import = {}
+		_confirm_row.visible = false
+		_backup_status.text = "Import cancelled."
+		_backup_status.add_theme_color_override("font_color", Color("#9fb0c2"))
+	)
+	_confirm_row.add_child(no_btn)
+
+	_export_dialog = FileDialog.new()
+	_export_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	_export_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_export_dialog.use_native_dialog = true
+	_export_dialog.filters = PackedStringArray(["*.json ; NeoTD Save JSON"])
+	_export_dialog.file_selected.connect(_on_export_file_selected)
+	add_child(_export_dialog)
+
+	_import_dialog = FileDialog.new()
+	_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_import_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_import_dialog.use_native_dialog = true
+	_import_dialog.filters = PackedStringArray(["*.json ; NeoTD Save JSON"])
+	_import_dialog.file_selected.connect(_on_import_file_selected)
+	add_child(_import_dialog)
+
 	if OS.is_debug_build():
 		_dev_row = HBoxContainer.new()
 		_dev_row.visible = (_sim != null)
@@ -287,3 +403,35 @@ func _build_ui() -> void:
 
 	_update_layout_bounds()
 	sync_from_audio_manager()
+
+
+func _on_export_file_selected(path: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		_backup_status.text = "Error: could not write file."
+		_backup_status.add_theme_color_override("font_color", Color("#d93829"))
+		return
+	f.store_string(SaveManager.export_backup_json())
+	f.close()
+	AudioManager.play_sfx("ui_upgrade")
+	_backup_status.text = "Exported: %s" % path.get_file()
+	_backup_status.add_theme_color_override("font_color", Color("#38d973"))
+
+
+func _on_import_file_selected(path: String) -> void:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		_backup_status.text = "Error: could not read file."
+		_backup_status.add_theme_color_override("font_color", Color("#d93829"))
+		return
+	var text := f.get_as_text()
+	f.close()
+	var res: Dictionary = SaveManager.parse_backup_json(text)
+	if not bool(res.get("ok", false)):
+		_backup_status.text = String(res.get("error", "Invalid save file."))
+		_backup_status.add_theme_color_override("font_color", Color("#d93829"))
+		return
+	_pending_import = res.get("data", {})
+	_backup_status.text = "Restore (%s)? Overwrites current!" % String(res.get("summary", ""))
+	_backup_status.add_theme_color_override("font_color", Color("#e09f24"))
+	_confirm_row.visible = true
