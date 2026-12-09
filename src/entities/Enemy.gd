@@ -46,8 +46,8 @@ var wave_spawned: int = 1
 var reached_base: bool = false
 var is_commander_unit: bool = false
 
-## Boss CORE-00 state: triggers 2s EMP + spawns 6 Drones every 25% HP lost.
-var boss_next_emp_threshold: float = 0.75
+## Boss CORE-00 state: triggers 1.2s EMP + spawns 4 Drones at 66% and 33% HP.
+var boss_next_emp_threshold: float = 0.66
 
 ## Active StatusEffect instances.
 var statuses: Array[StatusEffect] = []
@@ -68,7 +68,7 @@ func reset() -> void:
 	distance_traveled = 0.0
 	reached_base = false
 	is_commander_unit = false
-	boss_next_emp_threshold = 0.75
+	boss_next_emp_threshold = 0.66
 	statuses.clear()
 	anim_phase = 0.0
 	if sprite != null:
@@ -95,7 +95,9 @@ func configure(
 
 	var def: Dictionary = EnemyData.get_def(p_archetype)
 	display_name = String(def["name"])
-	var hp_mult: float = 1.0 if (p_archetype == EnemyData.Archetype.CORE_00_BOSS and not scale_boss) else EnemyData.wave_hp_multiplier(wave_num, difficulty)
+	var hp_mult: float = EnemyData.wave_hp_multiplier(wave_num, difficulty)
+	if p_archetype == EnemyData.Archetype.CORE_00_BOSS:
+		hp_mult = (1.0 + (hp_mult - 1.0) * 0.50) if scale_boss else 1.0
 
 	max_hp = float(def["hp"]) * hp_mult
 	if p_is_commander:

@@ -826,14 +826,14 @@ func _check_boss_emp(e: Enemy) -> void:
 		return
 	var hp_ratio: float = e.hp / e.max_hp
 	while hp_ratio <= e.boss_next_emp_threshold and e.boss_next_emp_threshold > 0.0:
-		e.boss_next_emp_threshold -= 0.25
-		# EMP within 2 tiles for 2s
+		e.boss_next_emp_threshold -= 0.33
+		# EMP within 2 tiles for 1.2s
 		var emp_r_sq: float = pow(2.0 * float(MapData.TILE_SIZE), 2.0)
 		for t in towers:
 			if t.position.distance_squared_to(e.position) <= emp_r_sq:
-				t.emp_timer = maxf(t.emp_timer, 2.0)
-		# Spawn 6 Drones
-		for _d in range(6):
+				t.emp_timer = maxf(t.emp_timer, 1.2)
+		# Spawn 4 Drones
+		for _d in range(4):
 			_spawn_enemy(EnemyData.Archetype.DRONE, e.current_cell)
 		_add_flash_vfx(e.position, 2.0 * float(MapData.TILE_SIZE), Color(0.95, 0.2, 0.35, 0.7), 0.28)
 
