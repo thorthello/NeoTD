@@ -376,19 +376,66 @@ func get_active_theme() -> String:
 	return String(data.get("active_theme", "patrol_orange"))
 
 
+const BACKUP_HMAC_KEY: String = "NeoTD-MAGI-1998-AGPLv3-BackupKey"
+
+
+func _compute_backup_hmac(payload: String) -> String:
+	var ctx := HMACContext.new()
+	var err: Error = ctx.start(HashingContext.HASH_SHA256, BACKUP_HMAC_KEY.to_utf8_buffer())
+	if err != OK:
+		return ""
+	ctx.update(payload.to_utf8_buffer())
+	return ctx.finish().hex_encode()
+
+
 func export_backup_json() -> String:
-	return JSON.stringify(data, "\t")
+	var raw_json: String = JSON.stringify(data)
+	var b64: String = Marshalls.utf8_to_base64(raw_json)
+	var wrapper := {
+		"v": SAVE_VERSION,
+		"payload": b64,
+		"sig": _compute_backup_hmac(b64),
+	}
+	return JSON.stringify(wrapper, "\t")
 
 
 func parse_backup_json(raw_text: String) -> Dictionary:
-	var parsed: Variant = JSON.parse_string(raw_text.strip_edges())
-	if typeof(parsed) != TYPE_DICTIONARY:
+	var outer_parsed: Variant = JSON.parse_string(raw_text.strip_edges())
+	if typeof(outer_parsed) != TYPE_DICTIONARY:
 		return {"ok": false, "error": "Invalid JSON format."}
+	var outer: Dictionary = outer_parsed
+	if int(outer.get("v", 0)) != SAVE_VERSION or not outer.has("payload") or not outer.has("sig"):
+		return {"ok": false, "error": "Unsupported or unsigned backup file."}
+	var b64: String = String(outer.get("payload", ""))
+	var sig: String = String(outer.get("sig", ""))
+	if b64.is_empty() or sig.is_empty() or _compute_backup_hmac(b64) != sig:
+		return {"ok": false, "error": "Invalid or tampered backup signature."}
+
+	var inner_text: String = Marshalls.base64_to_utf8(b64)
+	var parsed: Variant = JSON.parse_string(inner_text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"ok": false, "error": "Corrupted backup payload."}
 	var d: Dictionary = parsed
 	if int(d.get("save_version", 0)) != SAVE_VERSION:
 		return {"ok": false, "error": "Incompatible save version."}
-	if not d.has("data_cores") or int(d.get("data_cores", -1)) < 0:
+	if not d.has("data_cores") or int(d.get("data_cores", -1)) < 0 or int(d.get("dc_spent_total", 0)) < 0:
 		return {"ok": false, "error": "Missing or invalid Data Cores field."}
+
+	# Sanity check: equipped mods cannot exceed owned_mods
+	var owned_m: Dictionary = d.get("owned_mods", {}) if typeof(d.get("owned_mods")) == TYPE_DICTIONARY else {}
+	var loadouts: Dictionary = d.get("tower_loadouts", {}) if typeof(d.get("tower_loadouts")) == TYPE_DICTIONARY else {}
+	var eq_counts: Dictionary = {}
+	for tk in TOWER_CLASS_KEYS:
+		var slots: Variant = loadouts.get(tk, [])
+		if typeof(slots) == TYPE_ARRAY:
+			for s in (slots as Array):
+				var mid: String = String(s)
+				if not mid.is_empty():
+					eq_counts[mid] = int(eq_counts.get(mid, 0)) + 1
+	for mid in eq_counts.keys():
+		if int(eq_counts[mid]) > int(owned_m.get(mid, 0)):
+			return {"ok": false, "error": "Inconsistent mod loadout counts."}
+
 	var dc: int = int(d.get("data_cores", 0))
 	var milestones: int = (d.get("completed_milestones", {}) as Dictionary).size() if typeof(d.get("completed_milestones")) == TYPE_DICTIONARY else 0
 	return {

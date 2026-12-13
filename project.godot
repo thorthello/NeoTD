@@ -16,6 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="NeoTD"
 config/description="Tactical 2D pixel-art Tower Defense with a 1990s mecha-industrial aesthetic."
+config/version="1.0.0"
 run/main_scene="res://scenes/IntroScreen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"

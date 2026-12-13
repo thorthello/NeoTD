@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.neotd.game</id>
+  <name>NeoTD</name>
+  <summary>Tactical 2D Mecha Tower Defense</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      NeoTD is an open-source, tactical 2D pixel-art Tower Defense inspired by classic 1990s mecha-industrial anime.
+      Command 5 specialized turret classes, customize 4-slot loadouts with opposing trade-off mods,
+      and defend your base across 20 Campaign Sectors, Procedural Seeds, and Infinite Mode.
+    </p>
+  </description>
+  <url type="homepage">https://github.com/thorthello/NeoTD</url>
+  <launchable type="desktop-id">org.neotd.game.desktop</launchable>
+  <releases>
+    <release version="1.0.0" date="2026-12-13"/>
+  </releases>
+</component>

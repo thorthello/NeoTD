@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=NeoTD
+Comment=Tactical 2D Mecha Tower Defense
+Exec=neotd
+Icon=org.neotd.game
+Terminal=false
+Type=Application
+Categories=Game;StrategyGame;
+Keywords=tower defense;strategy;mecha;pixel art;

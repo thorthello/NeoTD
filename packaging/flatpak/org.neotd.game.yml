@@ -1,0 +1,30 @@
+app-id: org.neotd.game
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: neotd
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --socket=pulseaudio
+  - --filesystem=xdg-documents
+
+modules:
+  - name: neotd
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 NeoTD.x86_64 /app/bin/neotd
+      - install -Dm644 org.neotd.game.desktop /app/share/applications/org.neotd.game.desktop
+      - install -Dm644 org.neotd.game.metainfo.xml /app/share/metainfo/org.neotd.game.metainfo.xml
+      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/org.neotd.game.png
+    sources:
+      - type: file
+        path: ../../build/linux/NeoTD.x86_64
+      - type: file
+        path: org.neotd.game.desktop
+      - type: file
+        path: org.neotd.game.metainfo.xml
+      - type: file
+        path: ../../icon.png

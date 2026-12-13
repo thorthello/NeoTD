@@ -68,7 +68,8 @@ func _build_ui() -> void:
 	overlay.add_child(_prompt_lbl)
 
 	var ver_lbl := Label.new()
-	ver_lbl.text = "v0.1 // GNU AGPLv3"
+	var app_ver: String = String(ProjectSettings.get_setting("application/config/version", "1.0.0"))
+	ver_lbl.text = "v%s // GNU AGPLv3" % app_ver
 	ver_lbl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver_lbl.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ver_lbl.grow_vertical = Control.GROW_DIRECTION_BEGIN

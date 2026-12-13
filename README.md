@@ -1,6 +1,6 @@
 # NeoTD
 
-> **Alpha Development Notice:** **NeoTD** is currently in active **Alpha** development. Core mechanics, visual assets, and balance are evolving—regular updates will follow!
+> **Release `v1.0.0` (Stable):** **NeoTD** is now available in stable `v1.0.0`! Download ready-to-play **Android (`.apk`)** and **Linux (`.flatpak`)** builds from the [GitHub Releases](https://github.com/thorthello/NeoTD/releases) page.
 
 ---
 
@@ -40,12 +40,16 @@
 - **100% Original 16-Bit Retro Audio:** Pre-baked chiptune BGM and punchy SFX with independent volume/mute controls and zero runtime CPU overhead.
 - **Cross-Device Save Backup (`.json`):** Export and import your progress directly as a `.json` file inside **Settings**—move your saves between Linux and Android with no account or cloud lock-in required.
 
-## Platforms
+## Download & Platforms
 
-When **NeoTD** reaches full release, it will be available for:
-- **Android** (`.apk`)
-- **Linux** (Flatpak)
-- Additional platforms to be evaluated in the future.
+Pre-built **v1.0.0** packages are available on the [GitHub Releases](https://github.com/thorthello/NeoTD/releases) page:
+- **Android (`.apk`):** Download `NeoTD-v1.0.0-android.apk` and install on your device.
+- **Linux (`.flatpak`):** Download `NeoTD-v1.0.0-linux-x86_64.flatpak` and install with:
+  ```bash
+  flatpak install --user NeoTD-v1.0.0-linux-x86_64.flatpak
+  flatpak run org.neotd.game
+  ```
+- **Source:** Clone the repository and open with **Godot 4.7+**.
 
 ## License
 
